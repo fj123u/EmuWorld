@@ -928,28 +928,14 @@ async fn install_emulator_from(emulator_id: String, app_handle: tauri::AppHandle
         // RPCS3: auto-install firmware after download
         if emu.id == "rpcs3" {
             let fw_path = exe_base_dir.join("PS3UPDAT.PUP");
-            if fw_path.exists() {
-                if let Some(rpcs3_exe) = find_executable(&install_dir, &emu.executable_name) {
-                    println!("[Setup] Installing PS3 firmware via rpcs3 --installfw...");
-                    let mut fw_cmd = Command::new(&rpcs3_exe);
-                    fw_cmd.arg("--installfw").arg(&fw_path);
-                    #[cfg(target_os = "windows")]
-                    {
-                        use std::os::windows::process::CommandExt;
-                        fw_cmd.creation_flags(0x08000000);
-                    }
-                    match fw_cmd.output() {
-                        Ok(out) => {
-                            if out.status.success() {
-                                println!("[Setup] PS3 firmware installed successfully");
-                                fs::remove_file(&fw_path).ok();
-                            } else {
-                                let stderr = String::from_utf8_lossy(&out.stderr);
-                                println!("[Setup] Firmware install failed: {}", stderr);
-                            }
-                        }
-                        Err(e) => println!("[Setup] Failed to run rpcs3 --installfw: {}", e),
-                    }
+            if !fw_path.exists() {
+                push_log("WARN", "Setup: firmware PS3 absent après le téléchargement, RPCS3 le demandera au premier jeu");
+            } else if let Some(rpcs3_exe) = find_executable(&install_dir, &emu.executable_name) {
+                push_log("INFO", "Setup: installation du firmware PS3 (rpcs3 --installfw)...");
+                let r = install_ps3_firmware(&rpcs3_exe, &fw_path);
+                log_action("Setup: firmware PS3", &r, |_| "installé".to_string());
+                if r.is_ok() {
+                    fs::remove_file(&fw_path).ok();
                 }
             }
         }
@@ -5580,6 +5566,24 @@ async fn search_vimm(query: String, console_slug: Option<String>) -> Result<Vec<
         Err(e) => push_log("ERROR", &format!("Recherche Vimm: {} → échec: {}", what, e)),
     }
     result
+}
+
+/// Runs `rpcs3 --installfw <PS3UPDAT.PUP>`.
+fn install_ps3_firmware(rpcs3_exe: &std::path::Path, fw_path: &std::path::Path) -> Result<(), String> {
+    let mut cmd = Command::new(rpcs3_exe);
+    cmd.arg("--installfw").arg(fw_path);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let out = cmd.output().map_err(|e| format!("lancement de RPCS3 impossible: {}", e))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        Err(format!("RPCS3 a quitté avec {}: {}", out.status, stderr.trim()))
+    }
 }
 
 /// Whether a Vimm search answer has results to read: Vimm answers 404 when

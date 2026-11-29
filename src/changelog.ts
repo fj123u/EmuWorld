@@ -11,6 +11,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   { version: "3.2.0", date: "2026-11-23", changes: [
     "📂 Réglages → Logs : « Ouvrir le log du jour » ouvre bien le fichier (le bouton n'acceptait que des dossiers et ne faisait rien)",
     "🎮 L'overlay en jeu s'ouvre et se ferme aussi à la manette : Select + R3 en même temps",
+    "💿 RPCS3 : le firmware PS3 officiel se télécharge et s'installe de nouveau tout seul à l'installation (le serveur de Sony refusait le https), et le fichier est vérifié avant d'être installé",
     "🛒 Store Vimm sous Linux : la vérification Cloudflare de la fenêtre Vimm ne plante plus (ses cadres internes étaient bloqués), le téléchargement peut se faire",
     "🔎 Store Vimm : une recherche sans résultat (ou trop courte) affiche simplement « aucun jeu » au lieu d'une erreur",
     "🐧 EmuWorld arrive sur Linux : paquet .deb (Ubuntu 22.04+, Debian 12+, Mint…) et AppImage, avec les émulateurs en version Linux, RetroArch portable et les mises à jour automatiques",

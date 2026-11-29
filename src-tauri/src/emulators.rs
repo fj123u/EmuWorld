@@ -33,6 +33,11 @@ pub struct EmulatorInfo {
     pub setup_files: Vec<SetupFile>,
 }
 
+/// PS3 system software 4.93, from Sony's update server (the md5 in the path
+/// is the file's).
+pub const PS3_FIRMWARE_URL: &str = "http://dus01.ps3.update.playstation.net/update/ps3/image/us/2026_0318_a2b60b6ac1d2e49e230144345616927c/PS3UPDAT.PUP";
+pub const PS3_FIRMWARE_SHA256: &str = "158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365";
+
 /// Source type for update checks
 pub enum UpdateSource {
     GitHub(&'static str, &'static str),          // (owner/repo, current_version)
@@ -607,12 +612,15 @@ fn windows_catalog() -> Vec<EmulatorInfo> {
             archive_type: "7z".to_string(),
             category: "Sony".to_string(),
             core_name: None,
+            // Sony's official firmware 4.93 (ps3-updatelist.txt). Its update
+            // server only answers plain http (its certificate is for another
+            // name): the SHA-256 below is what makes the download safe.
             setup_files: vec![
                 SetupFile {
-                    url: "https://dus01.ps3.update.playstation.net/update/ps3/image/us/2026_0318_a2b60b6ac1d2e49e230144345616927c/PS3UPDAT.PUP".to_string(),
+                    url: PS3_FIRMWARE_URL.to_string(),
                     dest: "PS3UPDAT.PUP".to_string(),
                     extract: false,
-                    expected_sha256: None,
+                    expected_sha256: Some(PS3_FIRMWARE_SHA256.to_string()),
                 },
             ],
         },
@@ -1179,6 +1187,19 @@ mod tests {
     /// Archive kinds the installer handles. "appimage" is a whole program in
     /// one file: kept as it is (named `executable_name`) and made executable.
     const ARCHIVE_TYPES: [&str; 4] = ["zip", "7z", "tar.gz", "appimage"];
+
+    #[test]
+    fn the_ps3_firmware_is_sonys_checked_by_its_hash() {
+        for os in ["windows", "linux"] {
+            let rpcs3 = catalog_for(os).into_iter().find(|e| e.id == "rpcs3").unwrap();
+            let fw = &rpcs3.setup_files[0];
+            // https fails: the server's certificate is for another name
+            assert!(fw.url.starts_with("http://dus01.ps3.update.playstation.net/update/ps3/image/"), "{}", fw.url);
+            let hash = fw.expected_sha256.as_deref().expect("plain http needs a hash check");
+            assert_eq!(hash.len(), 64);
+            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()));
+        }
+    }
 
     #[test]
     fn every_linux_build_is_a_real_linux_download() {
