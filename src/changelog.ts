@@ -8,7 +8,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: "3.2.0", date: "2026-11-23", changes: [
+  { version: "3.2.0", date: "2026-12-01", changes: [
     "📂 Réglages → Logs : « Ouvrir le log du jour » ouvre bien le fichier (le bouton n'acceptait que des dossiers et ne faisait rien)",
     "🎮 L'overlay en jeu s'ouvre et se ferme aussi à la manette : Select + R3 en même temps",
     "💿 RPCS3 : le firmware PS3 officiel se télécharge et s'installe de nouveau tout seul à l'installation (le serveur de Sony refusait le https), et le fichier est vérifié avant d'être installé",
