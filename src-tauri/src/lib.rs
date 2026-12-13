@@ -1121,7 +1121,7 @@ fn extract_7z(archive_path: &PathBuf, install_dir: &PathBuf) -> Result<(), Strin
 
     for sz_path in &candidates {
         if sz_path.exists() {
-            println!("[Extract] Using 7z: {}", sz_path.display());
+            push_log("INFO", &format!("Extraction 7z avec {}", sz_path.display()));
             let mut sz_cmd = Command::new(sz_path);
             sz_cmd.args(&["x", "-y", &format!("-o{}", install_dir.display())])
                 .arg(archive_path)
@@ -1137,11 +1137,11 @@ fn extract_7z(archive_path: &PathBuf, install_dir: &PathBuf) -> Result<(), Strin
                 return Ok(());
             }
             let stderr = String::from_utf8_lossy(&output.stderr);
-            println!("[Extract] {} failed ({}), trying next...", sz_path.display(), stderr.trim());
+            push_log("WARN", &format!("Extraction 7z: {} a échoué ({}), essai suivant", sz_path.display(), stderr.trim()));
         }
     }
     // Fallback to pure-Rust (slower but always works)
-    println!("[Extract] No native 7z found, using sevenz-rust (this may be slow for large files)...");
+    push_log("INFO", "Extraction 7z: pas de 7-Zip installé, extraction intégrée (plus lente pour les gros fichiers)");
     decompress_7z_safely(archive_path, install_dir)
 }
 
@@ -6218,6 +6218,15 @@ async fn download_vimm_rom_inner(
     finish_vimm_download(app_handle, game_id, &dest, &dest_dir).await
 }
 
+/// The log line that ends a Vimm extraction.
+fn vimm_extraction_report(file_name: &str, extraction: &Result<bool, String>, secs: u64) -> (&'static str, String) {
+    match extraction {
+        Ok(true) => ("INFO", format!("Vimm: extraction terminée en {} s, archive supprimée: {}", secs, file_name)),
+        Ok(false) => ("WARN", format!("Vimm: archive vide, conservée telle quelle: {}", file_name)),
+        Err(e) => ("ERROR", format!("Vimm: extraction échouée après {} s, archive conservée ({}): {}", secs, file_name, e)),
+    }
+}
+
 /// After a Vimm download: extracts the archive into the console folder and
 /// reports the end to the UI.
 async fn finish_vimm_download(
@@ -6236,6 +6245,9 @@ async fn finish_vimm_download(
             "status": "extracting",
             "progress": 99
         }));
+        let size = fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+        push_log("INFO", &format!("Vimm: extraction de {} ({}) dans {}", file_name, format_size(size), dest_dir.display()));
+        let started = std::time::Instant::now();
 
         // Extraction of a multi-GB disc image takes minutes and is fully
         // synchronous: run it off the async runtime so it doesn't stall the
@@ -6252,10 +6264,10 @@ async fn finish_vimm_download(
         .map_err(|e| format!("extraction task: {}", e))
         .and_then(|r| r);
 
-        match extraction {
-            Ok(true) => { let _ = fs::remove_file(&dest); }
-            Ok(false) => push_log("WARN", &format!("Archive vide, conservée telle quelle: {}", file_name)),
-            Err(e) => push_log("WARN", &format!("Extraction échouée, archive conservée ({}): {}", file_name, e)),
+        let (level, line) = vimm_extraction_report(&file_name, &extraction, started.elapsed().as_secs());
+        push_log(level, &line);
+        if let Ok(true) = extraction {
+            let _ = fs::remove_file(&dest);
         }
     }
 
@@ -8188,6 +8200,17 @@ mod tests {
         let log = |u: &str| super::vimm_log_url(&u.parse().unwrap());
         assert_eq!(log("about:srcdoc"), "about:srcdoc");
         assert_eq!(log("https://dl3.vimm.net/download?mediaId=1&token=secret"), "https://dl3.vimm.net/download");
+    }
+
+    #[test]
+    fn a_vimm_extraction_says_how_it_ended() {
+        let (level, line) = super::vimm_extraction_report("Jeu.7z", &Ok(true), 42);
+        assert_eq!(level, "INFO");
+        assert!(line.contains("terminée en 42 s") && line.contains("Jeu.7z"), "{}", line);
+        let (level, line) = super::vimm_extraction_report("Jeu.7z", &Err("disque plein".into()), 3);
+        assert_eq!(level, "ERROR");
+        assert!(line.contains("disque plein") && line.contains("conservée"), "{}", line);
+        assert_eq!(super::vimm_extraction_report("Jeu.zip", &Ok(false), 0).0, "WARN");
     }
 
     #[test]

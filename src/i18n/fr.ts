@@ -337,6 +337,8 @@ const fr = {
     deleteAccountSuccess: "Compte supprimé avec succès.",
     deleteAccountError: "Erreur lors de la suppression du compte.",
     retryIn: "Réessaye dans {seconds} secondes.",
+    serverUnreachable: "Le serveur des comptes EmuWorld ne répond pas. Vérifie ta connexion internet, ou réessaie plus tard : il est peut-être en maintenance.",
+    usernameTooShort: "Le pseudo doit faire au moins 3 caractères.",
   },
 
   // Gamepad labels

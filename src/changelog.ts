@@ -8,6 +8,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: "3.2.1", date: "2026-12-13", changes: [
+    "🔑 Connexion / inscription : quand le serveur des comptes ne répond pas, un message clair remplace « Failed to fetch »",
+    "📦 Store Vimm : l'extraction des jeux téléchargés apparaît dans les logs (début, durée, réussite ou erreur)",
+  ] },
   { version: "3.2.0", date: "2026-12-01", changes: [
     "📂 Réglages → Logs : « Ouvrir le log du jour » ouvre bien le fichier (le bouton n'acceptait que des dossiers et ne faisait rien)",
     "🎮 L'overlay en jeu s'ouvre et se ferme aussi à la manette : Select + R3 en même temps",

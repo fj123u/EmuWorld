@@ -339,6 +339,8 @@ const en: Translations = {
     deleteAccountSuccess: "Account deleted successfully.",
     deleteAccountError: "Error deleting account.",
     retryIn: "Try again in {seconds} seconds.",
+    serverUnreachable: "The EmuWorld account server isn't answering. Check your internet connection, or try again later: it may be under maintenance.",
+    usernameTooShort: "The username must be at least 3 characters long.",
   },
 
   // Gamepad labels

@@ -9,6 +9,7 @@ import { supabase, Profile } from "./supabase";
 import type { User, Provider } from "@supabase/supabase-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkForUpdate } from "@tauri-apps/plugin-updater";
+import { authErrorMessage } from "./authErrors";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useTranslation, type Locale } from "./i18n";
 import { DEFAULT_COLLECTIONS } from "./defaultCollections";
@@ -2182,7 +2183,7 @@ export default function App() {
     try {
       if (isSignUp) {
         if (loginPseudo.length < 3) {
-          setAuthError('Username must be at least 3 characters');
+          setAuthError(t("auth.usernameTooShort"));
           setAuthLoading(false);
           return;
         }
@@ -2216,17 +2217,7 @@ export default function App() {
       }
       setShowLoginModal(false);
     } catch (e: any) {
-      const msg = e.message || "";
-      const rateLimitMatch = msg.match(/after (\d+) seconds/);
-      if (msg.includes("Email not confirmed")) {
-        setAuthError(t("auth.emailNotConfirmed"));
-      } else if (rateLimitMatch) {
-        setAuthError(t("auth.retryIn", { seconds: rateLimitMatch[1] }));
-      } else if (msg.includes("Invalid login credentials")) {
-        setAuthError(t("auth.invalidCredentials"));
-      } else {
-        setAuthError(msg);
-      }
+      setAuthError(authErrorMessage(e?.message || String(e), t));
     } finally {
       setAuthLoading(false);
     }
