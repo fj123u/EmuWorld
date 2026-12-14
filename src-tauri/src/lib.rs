@@ -423,6 +423,7 @@ mod ps_games;
 mod steamgriddb;
 mod sessions;
 mod logging;
+mod perf;
 
 /// The cover-search trace is a debugging aid, not an archive: past this size it
 /// starts over (it had reached 12 MB on a real library).
@@ -1732,6 +1733,9 @@ async fn launch_emulator(
     if let (Some(name), Some(console)) = (rom_name.clone(), rom_console.clone()) {
         let emulator_id_for_task = emu.id.clone();
         let exe_name = emu.executable_name.clone();
+        // The overlay's Perfs strip measures this process (or its successor).
+        let exe_file = std::path::Path::new(&exe_name).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| exe_name.clone());
+        perf::track(child.id(), &exe_file);
 
         // Save current session to disk for crash recovery
         let session_file = emuworld_base_dir().join("current_session.json");
@@ -1810,6 +1814,7 @@ async fn launch_emulator(
                 // The journal the challenges are computed from.
                 sessions::record(&console, &name, elapsed, &emulator_id_for_task);
             }
+            perf::untrack();
             let _ = app_handle.emit("game-closed", serde_json::json!({
                 "console": console,
                 "name": name,
@@ -8122,6 +8127,7 @@ pub fn run() {
             speedrun::close_speedrun_window,
             start_oauth_server,
             create_overlay_window,
+            perf::get_game_perf,
             close_overlay_window,
             export_config,
             import_config,

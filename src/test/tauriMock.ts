@@ -73,6 +73,10 @@ export function defaultHandlers(): Record<string, Handler> {
     }),
     get_current_playing: () => [null, null],
     set_current_playing: () => null,
+    get_game_perf: () => ({
+      running: false, game_cpu: null, game_ram_bytes: null,
+      system_cpu: 0, ram_used_bytes: 0, ram_total_bytes: 0, session_secs: 0,
+    }),
     // Achievements
     get_achievements: () => [],
     get_achievement_rank: () => ({}),
