@@ -9,6 +9,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { version: "3.3.0", date: "2026-12-15", changes: [
+    "📊 Overlay en jeu : un bandeau Perfs montre le processeur et la RAM de l'émulateur et du PC, et la durée de la session",
     "🎨 Profil personnalisable : bannière, bio, jeu épinglé et 3 succès mis en avant, visibles par tes amis et sur ton profil public (s'il est public)",
   ] },
   { version: "3.2.1", date: "2026-12-13", changes: [
