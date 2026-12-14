@@ -1092,6 +1092,10 @@ const fr = {
     totalLaunches: "{count} lancements au total",
     total: "total {time}",
   },
+  profile: {
+    pinnedGame: "Jeu épinglé",
+    featuredBadges: "Badges mis en avant",
+  },
   friendsUi: {
     signInPrompt: "Connecte-toi pour ajouter des amis et voir leur activité.",
     addFriendTitle: "Ajouter un ami",

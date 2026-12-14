@@ -38,6 +38,8 @@ import { oauthRedirectUrl, parseAuthCallback } from "./authCallback";
 import { findLobbyRom, isLobbyOpen, isValidHostCode, needsHostCode, parseNetplayCode, pickLobbyEmulator, shouldAutoJoin, startHostNetplay, type NetplayLaunch, type RelaySession } from "./netplay";
 import { LobbyPanel } from "./LobbyPanel";
 import { LobbyPage } from "./LobbyPage";
+import { ShowcaseView } from "./ShowcaseView";
+import { loadShowcase, type Showcase } from "./profileShowcase";
 import { acceptLobbyInvite, LobbyInviteGone, supabaseLobbyChat } from "./lobbyApi";
 import { LobbyChat } from "./LobbyChat";
 import { accountUrl, authCallbackUrl, profileUrl, profileUrlLabel } from "./webPanel";
@@ -1748,6 +1750,7 @@ export default function App() {
     topGames: { name: string; console: string; seconds: number }[];
     topConsoles: { name: string; seconds: number }[];
     achievements: number;
+    showcase: Showcase | null;
   } | null>(null);
   const [compareData, setCompareData] = useState<{
     friend: { username: string; avatar_url: string | null; totalSeconds: number; totalLaunches: number; gamesPlayed: number; achievements: number; topGames: { name: string; console: string; seconds: number }[]; topConsoles: { name: string; seconds: number }[] };
@@ -2223,7 +2226,7 @@ export default function App() {
     }
   };
 
-  // ---- Data loading ----
+  // ---- Data loading ----
   /** The "Interface prête" log line is written once per launch. */
   const uiReadyLoggedRef = useRef(false);
   const loadData = useCallback(async () => {
@@ -2633,17 +2636,18 @@ export default function App() {
   // Update own presence
   const viewFriendProfile = useCallback(async (friendId: string, username: string, avatar_url: string | null) => {
     try {
-      // Fetch their playtime games
-      const { data: games } = await supabase
-        .from("playtime_games")
-        .select("name, console, seconds, launches")
-        .eq("user_id", friendId);
-
-      // Fetch their achievements count
-      const { count: achievementCount } = await supabase
-        .from("user_achievements")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", friendId);
+      // Fetch their playtime games, achievements count and showcase together
+      const [{ data: games }, { count: achievementCount }, showcase] = await Promise.all([
+        supabase
+          .from("playtime_games")
+          .select("name, console, seconds, launches")
+          .eq("user_id", friendId),
+        supabase
+          .from("user_achievements")
+          .select("*", { count: "exact", head: true })
+          .eq("user_id", friendId),
+        loadShowcase(friendId),
+      ]);
 
       const allGames = games || [];
       const totalSeconds = allGames.reduce((s, g) => s + (g.seconds || 0), 0);
@@ -2672,6 +2676,7 @@ export default function App() {
         topGames,
         topConsoles,
         achievements: achievementCount || 0,
+        showcase,
       });
     } catch (err) {
       console.error("[FriendProfile]", err);
@@ -7987,6 +7992,7 @@ export default function App() {
                         <button className="friend-profile-modal__close" onClick={() => setFriendProfile(null)}>
                           <X size={16} />
                         </button>
+                        <ShowcaseView showcase={friendProfile.showcase} achievements={achievements} />
                         <div className="friend-profile-modal__header">
                           <div className="friend-card__avatar" style={{ transform: "scale(1.5)", marginRight: 8 }}>
                             {friendProfile.avatar_url ? (

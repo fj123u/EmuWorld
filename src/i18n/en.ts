@@ -1094,6 +1094,10 @@ const en: Translations = {
     totalLaunches: "{count} launches in total",
     total: "{time} in total",
   },
+  profile: {
+    pinnedGame: "Pinned game",
+    featuredBadges: "Featured badges",
+  },
   friendsUi: {
     signInPrompt: "Sign in to add friends and see what they play.",
     addFriendTitle: "Add a friend",

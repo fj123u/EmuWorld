@@ -5018,6 +5018,72 @@ h1, h2, h3 { font-family: var(--font-title); font-weight: 700; }
   color: var(--text-muted);
 }
 
+.showcase {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.showcase__banner {
+  height: 72px;
+  border-radius: var(--radius-lg);
+}
+
+.showcase__bio {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.showcase__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.showcase__label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.showcase__pinned {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.showcase__pinned-name {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.showcase__pinned-console {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.showcase__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.showcase__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+}
+
 .friend-profile-modal__stats {
   display: flex;
   gap: 12px;
