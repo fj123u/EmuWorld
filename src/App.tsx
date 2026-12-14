@@ -2226,7 +2226,7 @@ export default function App() {
     }
   };
 
-  // ---- Data loading ----
+  // ---- Data loading ----
   /** The "Interface prête" log line is written once per launch. */
   const uiReadyLoggedRef = useRef(false);
   const loadData = useCallback(async () => {
@@ -7992,7 +7992,7 @@ export default function App() {
                         <button className="friend-profile-modal__close" onClick={() => setFriendProfile(null)}>
                           <X size={16} />
                         </button>
-                        <ShowcaseView showcase={friendProfile.showcase} achievements={achievements} />
+                        <ShowcaseView part="banner" showcase={friendProfile.showcase} achievements={achievements} />
                         <div className="friend-profile-modal__header">
                           <div className="friend-card__avatar" style={{ transform: "scale(1.5)", marginRight: 8 }}>
                             {friendProfile.avatar_url ? (
@@ -8008,6 +8008,7 @@ export default function App() {
                             <p className="friend-profile-modal__sub">{friendProfile.achievements} achievements</p>
                           </div>
                         </div>
+                        <ShowcaseView part="body" showcase={friendProfile.showcase} achievements={achievements} />
 
                         <div className="friend-profile-modal__stats">
                           <div className="friend-profile-modal__stat">

@@ -4,11 +4,13 @@ import { BANNER_STYLES, type Showcase } from "./profileShowcase";
 import { useTranslation } from "./i18n";
 
 interface Props {
+  // "banner": the strip at the top of the window; "body": bio, pinned game and badges under the name.
+  part: "banner" | "body";
   showcase: Showcase | null;
   achievements: { id: string; name: string; icon: string }[];
 }
 
-export function ShowcaseView({ showcase, achievements }: Props) {
+export function ShowcaseView({ part, showcase, achievements }: Props) {
   const { t } = useTranslation();
   if (!showcase) return null;
 
@@ -19,11 +21,14 @@ export function ShowcaseView({ showcase, achievements }: Props) {
     .filter((a): a is { id: string; name: string; icon: string } => !!a);
   const bio = showcase.bio.trim();
 
-  if (!gradient && !bio && !showcase.pinned && badges.length === 0) return null;
+  if (part === "banner") {
+    return gradient ? <div className="showcase__banner" style={{ background: gradient }} /> : null;
+  }
+
+  if (!bio && !showcase.pinned && badges.length === 0) return null;
 
   return (
     <div className="showcase">
-      {gradient && <div className="showcase__banner" style={{ background: gradient }} />}
       {bio && <p className="showcase__bio">{bio}</p>}
       {showcase.pinned && (
         <div className="showcase__section">
