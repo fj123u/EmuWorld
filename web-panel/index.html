@@ -119,6 +119,13 @@
       font-weight: 700; font-size: 32px; color: var(--purple);
       flex-shrink: 0;
     }
+    .showcase-banner { height: 84px; border-radius: 20px; margin-bottom: 10px; }
+    .showcase-bio { margin: 6px 0 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+    .showcase-line { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
+    .showcase-chip {
+      background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border-strong);
+      border-radius: 999px; padding: 2px 10px;
+    }
     .profile-hero__name { font-size: 28px; font-weight: 800; margin: 0 0 4px; }
     .profile-hero__meta { color: var(--muted); font-size: 14px; }
     .profile-hero__url { margin-top: 8px; font-size: 12px; color: var(--muted); }
@@ -1193,6 +1200,40 @@
     // Everything hits policies that allow anon reads when
     // profiles.public_profile = true.
     // ============================================================
+    // Same ids and gradients as BANNER_STYLES in src/profileShowcase.ts (a test keeps them identical).
+    const SHOWCASE_BANNERS = {
+      sky: 'linear-gradient(120deg, #7FC4F2, #8E9BF5 50%, #C58CF0)',
+      sunset: 'linear-gradient(120deg, #F7B38C, #F59BB0 50%, #E58CD0)',
+      mint: 'linear-gradient(120deg, #8FE3C4, #7FD0DC 50%, #8FB8F2)',
+      grape: 'linear-gradient(120deg, #B49CF5, #C58CF0 50%, #E58CC8)',
+      ember: 'linear-gradient(120deg, #F58C7F, #F5A66B 50%, #F7C87F)',
+      forest: 'linear-gradient(120deg, #6FBF8F, #8FD08A 50%, #BFE08A)',
+      ocean: 'linear-gradient(120deg, #6FA8F2, #6FC4DC 50%, #7FE0D0)',
+      night: 'linear-gradient(120deg, #2A2F5C, #3C3F7A 50%, #5A4A9A)',
+    };
+
+    // Banner strip shown above the hero ('' without a showcase or banner).
+    function renderShowcase(showcase) {
+      if (!showcase || !Object.prototype.hasOwnProperty.call(SHOWCASE_BANNERS, showcase.banner)) return '';
+      return `<div class="showcase-banner" style="background: ${SHOWCASE_BANNERS[showcase.banner]}"></div>`;
+    }
+
+    // Bio, pinned game and featured badges shown under the name ('' when empty).
+    function renderShowcaseInfo(showcase) {
+      if (!showcase) return '';
+      const bio = showcase.bio ? `<p class="showcase-bio">${esc(showcase.bio)}</p>` : '';
+      const chips = [];
+      if (showcase.pinned_game && showcase.pinned_console) {
+        chips.push(`<span class="showcase-chip">📌 Pinned: ${esc(showcase.pinned_game)} · ${esc(showcase.pinned_console)}</span>`);
+      }
+      for (const id of (Array.isArray(showcase.featured_badges) ? showcase.featured_badges : [])) {
+        const a = ACHIEVEMENTS.find((x) => x.id === id);
+        if (a) chips.push(`<span class="showcase-chip" title="${esc(a.description)}">${esc(a.icon)} ${esc(a.name)}</span>`);
+      }
+      const line = chips.length ? `<div class="showcase-line">${chips.join('')}</div>` : '';
+      return bio + line;
+    }
+
     async function renderProfile(username) {
       setView(loading());
       console.log('[EmuWorld] renderProfile(', username, ')');
@@ -1222,10 +1263,13 @@
       }
 
       // 2. Pull all games + emulators for this user (RLS already filters).
-      const [gamesRes, emusRes] = await Promise.all([
+      const [gamesRes, emusRes, showcaseRes] = await Promise.all([
         client.from('playtime_games').select('*').eq('user_id', profile.id),
         client.from('playtime_emulators').select('*').eq('user_id', profile.id),
+        client.from('profile_showcase').select('*').eq('user_id', profile.id).maybeSingle(),
       ]);
+      // Error or no row (private, never set) → no showcase, page as before.
+      const showcase = showcaseRes && !showcaseRes.error ? showcaseRes.data : null;
       const games = gamesRes.data || [];
       const emus = emusRes.data || [];
 
@@ -1386,6 +1430,7 @@
       }).join('');
 
       setView(`
+        ${renderShowcase(showcase)}
         <header class="profile-hero">
           ${avatar}
           <div>
@@ -1393,6 +1438,7 @@
               ${esc(profile.username)}
               <span class="profile-hero__badge">${rankInfo.icon} ${rankInfo.rank}</span>
             </h1>
+            ${renderShowcaseInfo(showcase)}
             <div class="profile-hero__meta">
               ${gamesPlayed} game${gamesPlayed === 1 ? '' : 's'} · ${fmtTime(totalSeconds)} total
               ${streak > 0 ? ` · 🔥 ${streak} day streak` : ''}
