@@ -47,7 +47,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 
 - [ ] **Synchronisation multi-PC** *(moyen)* — config, playtime et saves entre plusieurs installations via Supabase
 - [ ] **Web app** *(gros)* — bibliothèque, stats et amis consultables depuis un navigateur (sans émulation)
-- [ ] **Linux / macOS** *(gros)* — Tauri est multi-plateforme, mais les émulateurs changent
+- [~] **Linux / macOS** *(gros)* — Linux livré en 3.2.0 (le 01/12) ; reste macOS (les émulateurs changent)
 - [ ] **App mobile compagnon** *(très gros)* — bibliothèque, stats, succès, chat amis, lancement à distance
 - [ ] **Cloud gaming** *(très gros)* — streamer un jeu du PC vers un autre appareil (Moonlight/Sunshine)
 
@@ -67,7 +67,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 
 **Succès & stats** — succès internes avec animation de déblocage, RetroAchievements par jeu, statistiques détaillées, Wrap mensuel, classement.
 
-**Social** — amis (présence, chat 1:1, invitations), lobbies multijoueur (netplay, chat de lobby, LDN Switch), fil d'activité, comparaison avec un ami, défis hebdo et versus, reviews communautaires, recommandations, marketplace de thèmes, page Discover, profil public partageable.
+**Social** — amis (présence, chat 1:1, invitations), lobbies multijoueur (netplay, chat de lobby, LDN Switch), fil d'activité, comparaison avec un ami, défis hebdo et versus, reviews communautaires, recommandations, marketplace de thèmes, page Discover, profil public partageable. Profil personnalisable (14/12) : bannière, bio, jeu épinglé et 3 succès mis en avant, dans la fenêtre ami et sur le profil web public.
 
 **Cloud & web** — sauvegarde cloud des saves, web panel sur GitHub Pages (alwaysdata supprimé le 05/11/2026).
 
