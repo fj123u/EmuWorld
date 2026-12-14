@@ -973,6 +973,16 @@ const fr = {
     downloaded: "Téléchargé",
     download: "Télécharger",
   },
+  perf: {
+    title: "Perfs",
+    emulator: "Émulateur",
+    system: "PC",
+    cpu: "Processeur {value} %",
+    ram: "RAM {value} Go",
+    ramOf: "RAM {used} / {total} Go",
+    session: "Session {value}",
+    noGame: "Aucun jeu en cours",
+  },
   overlay: {
     tabAchievements: "Succès",
     tabFriends: "Amis",

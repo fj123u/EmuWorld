@@ -975,6 +975,16 @@ const en: Translations = {
     downloaded: "Downloaded",
     download: "Download",
   },
+  perf: {
+    title: "Perf",
+    emulator: "Emulator",
+    system: "PC",
+    cpu: "CPU {value} %",
+    ram: "RAM {value} GB",
+    ramOf: "RAM {used} / {total} GB",
+    session: "Session {value}",
+    noGame: "No game running",
+  },
   overlay: {
     tabAchievements: "Achievements",
     tabFriends: "Friends",

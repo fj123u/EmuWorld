@@ -39,6 +39,7 @@ import { findLobbyRom, isLobbyOpen, isValidHostCode, needsHostCode, parseNetplay
 import { LobbyPanel } from "./LobbyPanel";
 import { LobbyPage } from "./LobbyPage";
 import { ShowcaseView } from "./ShowcaseView";
+import PerfStrip from "./PerfStrip";
 import { loadShowcase, loadShowcaseResult, saveShowcase, showcaseSaveErrorKey, type Showcase } from "./profileShowcase";
 import { ShowcaseEditor } from "./ShowcaseEditor";
 import { acceptLobbyInvite, LobbyInviteGone, supabaseLobbyChat } from "./lobbyApi";
@@ -1407,6 +1408,7 @@ function OverlayWindow() {
             <button onClick={closeOverlay} style={{ background: "rgba(255,255,255,0.06)", border: "none", color: "#fff", cursor: "pointer", fontSize: 14, width: 28, height: 28, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
           </div>
         </div>
+        <PerfStrip />
         <div style={{ flex: 1, padding: 20, overflowY: "auto", color: "#fff", minHeight: 350 }}>
           {tab === "achievements" && (
             <div>

@@ -7586,3 +7586,14 @@ html.pad-input, html.pad-input * { cursor: none !important; }
 .showcase-editor__badge.is-active { border-color: var(--accent, #8e9bf5); }
 .showcase-editor__badge:disabled { opacity: 0.4; cursor: not-allowed; }
 .showcase-editor__save { align-self: flex-start; margin-top: 4px; }
+
+/* ---- In-game overlay: Perfs strip (the overlay is always dark) ---- */
+.perf-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 20px; border-bottom: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.03); color: rgba(255,255,255,0.85); font-size: 12px; }
+.perf-strip__title { font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.perf-strip__group { display: inline-flex; align-items: center; gap: 10px; }
+.perf-strip__label { color: rgba(255,255,255,0.5); }
+.perf-strip__value { font-variant-numeric: tabular-nums; font-weight: 600; }
+.perf-strip__value--warn { color: #f59e0b; }
+.perf-strip__value--high { color: #ef4444; }
+.perf-strip__none { color: rgba(255,255,255,0.5); }
+.perf-strip__session { margin-left: auto; font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.6); }
