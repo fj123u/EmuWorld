@@ -39,7 +39,8 @@ import { findLobbyRom, isLobbyOpen, isValidHostCode, needsHostCode, parseNetplay
 import { LobbyPanel } from "./LobbyPanel";
 import { LobbyPage } from "./LobbyPage";
 import { ShowcaseView } from "./ShowcaseView";
-import { loadShowcase, type Showcase } from "./profileShowcase";
+import { loadShowcase, saveShowcase, type Showcase } from "./profileShowcase";
+import { ShowcaseEditor } from "./ShowcaseEditor";
 import { acceptLobbyInvite, LobbyInviteGone, supabaseLobbyChat } from "./lobbyApi";
 import { LobbyChat } from "./LobbyChat";
 import { accountUrl, authCallbackUrl, profileUrl, profileUrlLabel } from "./webPanel";
@@ -1934,6 +1935,8 @@ export default function App() {
   
   // Account settings
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [myShowcase, setMyShowcase] = useState<Showcase | null>(null);
+  const [myShowcaseLoaded, setMyShowcaseLoaded] = useState(false);
   const [newPseudo, setNewPseudo] = useState("");
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
@@ -3023,6 +3026,28 @@ export default function App() {
   }, []);
 
   useEffect(() => { loadAchievements(); }, [loadAchievements]);
+
+  // Own profile showcase: loaded each time the account modal opens.
+  useEffect(() => {
+    if (!showAccountModal || !user) { setMyShowcaseLoaded(false); return; }
+    let cancelled = false;
+    loadShowcase(user.id).then((s) => {
+      if (cancelled) return;
+      setMyShowcase(s);
+      setMyShowcaseLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [showAccountModal, user?.id]);
+
+  const showcaseGames = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { console: string; name: string }[] = [];
+    for (const r of roms) {
+      const key = `${r.console}\u0001${r.name}`;
+      if (!seen.has(key)) { seen.add(key); out.push({ console: r.console, name: r.name }); }
+    }
+    return out;
+  }, [roms]);
 
   const syncAchievementToCloud = useCallback(async (achievement: AchievementItem) => {
     if (!user) return;
@@ -9866,6 +9891,29 @@ export default function App() {
                       <p className="account-modal__hint">{t("account.maxSize")}</p>
                     </div>
                   </div>
+                </div>
+
+                {/* Profile showcase editor */}
+                <div className="account-modal__section">
+                  <label className="account-modal__label">{t("profile.customize")}</label>
+                  {myShowcaseLoaded && (
+                    <ShowcaseEditor
+                      initial={myShowcase}
+                      games={showcaseGames}
+                      unlocked={achievements.filter((a) => a.unlocked).map((a) => ({ id: a.id, name: a.name, icon: a.icon }))}
+                      onSave={async (s) => {
+                        try {
+                          await saveShowcase(user.id, s);
+                          setMyShowcase(s);
+                          showToast(t("toast.showcaseSaved"), "success");
+                        } catch (err) {
+                          const msg = err instanceof Error ? err.message : String(err);
+                          showToast(t("toast.showcaseError", { error: msg }), "error");
+                          throw err;
+                        }
+                      }}
+                    />
+                  )}
                 </div>
 
                 {/* Gaming Profile Section — kept minimal here; full stats live on the web profile */}

@@ -7567,3 +7567,19 @@ html.pad-input, html.pad-input * { cursor: none !important; }
 .versus-card__player--ahead strong { color: var(--sec-trophy); }
 .versus-card--done { opacity: 0.85; }
 .versus-card__result { font-weight: 900; color: var(--ink); }
+
+/* Profile showcase editor (account modal) */
+.showcase-editor { display: flex; flex-direction: column; gap: 8px; }
+.showcase-editor__label { font-size: 12px; font-weight: 600; opacity: 0.8; margin-top: 4px; }
+.showcase-editor__hint { font-weight: 400; opacity: 0.6; }
+.showcase-editor__banners { display: flex; flex-wrap: wrap; gap: 8px; }
+.showcase-editor__swatch { width: 56px; height: 28px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; color: inherit; font-size: 11px; background: rgba(255, 255, 255, 0.06); }
+.showcase-editor__swatch.is-active { border-color: var(--accent, #8e9bf5); }
+.showcase-editor__bio { resize: vertical; min-height: 64px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: inherit; font: inherit; }
+.showcase-editor__counter { align-self: flex-end; font-size: 11px; opacity: 0.6; }
+.showcase-editor__pinned { padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: inherit; }
+.showcase-editor__badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.showcase-editor__badge { padding: 4px 10px; border-radius: 999px; border: 2px solid transparent; background: rgba(255, 255, 255, 0.06); color: inherit; font-size: 12px; cursor: pointer; }
+.showcase-editor__badge.is-active { border-color: var(--accent, #8e9bf5); }
+.showcase-editor__badge:disabled { opacity: 0.4; cursor: not-allowed; }
+.showcase-editor__save { align-self: flex-start; margin-top: 4px; }

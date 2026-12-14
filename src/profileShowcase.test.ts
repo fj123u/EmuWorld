@@ -50,3 +50,17 @@ describe("profileShowcase", () => {
     await expect(saveShowcase("u1", EMPTY_SHOWCASE)).resolves.toBeUndefined();
   });
 });
+
+describe("cleanShowcase code points and pinned", () => {
+  it("cuts the bio by code points, never leaving a lone surrogate", () => {
+    const out = cleanShowcase({ ...EMPTY_SHOWCASE, bio: "😀".repeat(170) }, []);
+    expect(Array.from(out.bio)).toHaveLength(160);
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(out.bio)).toBe(false);
+  });
+
+  it("nulls a pinned game with an empty console or name", () => {
+    expect(cleanShowcase({ ...EMPTY_SHOWCASE, pinned: { console: " ", name: "X" } }, []).pinned).toBeNull();
+    expect(cleanShowcase({ ...EMPTY_SHOWCASE, pinned: { console: "SNES", name: "" } }, []).pinned).toBeNull();
+    expect(cleanShowcase({ ...EMPTY_SHOWCASE, pinned: { console: "SNES", name: "Z" } }, []).pinned).toEqual({ console: "SNES", name: "Z" });
+  });
+});

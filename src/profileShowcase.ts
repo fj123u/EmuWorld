@@ -29,6 +29,13 @@ export const EMPTY_SHOWCASE: Showcase = { banner: null, bio: "", pinned: null, b
 const isBanner = (v: unknown): v is BannerId => BANNER_STYLES.some((b) => b.id === v);
 const isText = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 
+function cleanPinned(p: Showcase["pinned"]): Showcase["pinned"] {
+  if (!p) return null;
+  const c = p.console.trim();
+  const n = p.name.trim();
+  return c && n ? { console: c, name: n } : null;
+}
+
 export function cleanShowcase(s: Showcase, unlockedIds: string[]): Showcase {
   const seen = new Set<string>();
   const badges: string[] = [];
@@ -41,8 +48,8 @@ export function cleanShowcase(s: Showcase, unlockedIds: string[]): Showcase {
   }
   return {
     banner: isBanner(s.banner) ? s.banner : null,
-    bio: s.bio.trim().slice(0, BIO_MAX),
-    pinned: s.pinned,
+    bio: Array.from(s.bio.trim()).slice(0, BIO_MAX).join(""),
+    pinned: cleanPinned(s.pinned),
     badges,
   };
 }
