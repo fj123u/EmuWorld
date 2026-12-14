@@ -18,6 +18,6 @@ describe("web panel showcase", () => {
 
   it("escapes the bio and the pinned game", () => {
     expect(page).toContain("esc(showcase.bio");
-    expect(page).toContain("esc(showcase.pinned_game");
+    expect(page).toContain("esc(cleanGameName(showcase.pinned_game))");
   });
 });

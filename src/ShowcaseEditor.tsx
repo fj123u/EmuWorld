@@ -17,7 +17,11 @@ const SEP = "\u0001";
 
 export function ShowcaseEditor({ initial, games, unlocked, onSave }: Props) {
   const { t } = useTranslation();
-  const [state, setState] = useState<Showcase>(initial ?? EMPTY_SHOWCASE);
+  const [state, setState] = useState<Showcase>(() => {
+    const base = initial ?? EMPTY_SHOWCASE;
+    // Badges that are no longer listed (e.g. not unlocked here) can't be shown or unselected: drop them.
+    return { ...base, badges: base.badges.filter((id) => unlocked.some((a) => a.id === id)) };
+  });
   const [saving, setSaving] = useState(false);
 
   const options = [...games];
@@ -74,7 +78,6 @@ export function ShowcaseEditor({ initial, games, unlocked, onSave }: Props) {
       <textarea
         className="showcase-editor__bio gamepad-nav-item"
         value={state.bio}
-        maxLength={BIO_MAX}
         rows={3}
         placeholder={t("profile.bioPlaceholder")}
         onChange={(e) => setState((s) => ({ ...s, bio: Array.from(e.target.value).slice(0, BIO_MAX).join("") }))}

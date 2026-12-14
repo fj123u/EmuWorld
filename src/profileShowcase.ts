@@ -80,18 +80,31 @@ export function toRow(userId: string, s: Showcase): Record<string, unknown> {
   };
 }
 
-export async function loadShowcase(userId: string): Promise<Showcase | null> {
+export type ShowcaseLoad = { ok: true; showcase: Showcase | null } | { ok: false; error: string };
+
+/** Like loadShowcase, but tells "no row yet" (ok, null) from "could not load" (not ok). */
+export async function loadShowcaseResult(userId: string): Promise<ShowcaseLoad> {
   try {
     const { data, error } = await supabase
       .from("profile_showcase")
       .select("*")
       .eq("user_id", userId)
       .maybeSingle();
-    if (error) return null;
-    return fromRow(data as Record<string, unknown> | null);
-  } catch {
-    return null;
+    if (error) return { ok: false, error: error.message ?? String(error) };
+    return { ok: true, showcase: fromRow(data as Record<string, unknown> | null) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+export async function loadShowcase(userId: string): Promise<Showcase | null> {
+  const r = await loadShowcaseResult(userId);
+  return r.ok ? r.showcase : null;
+}
+
+/** Toast key for a refused save: an RLS refusal means a chosen badge is not synced yet. */
+export function showcaseSaveErrorKey(message: string): "toast.showcaseBadgeNotSynced" | "toast.showcaseError" {
+  return /row-level security|42501/i.test(message) ? "toast.showcaseBadgeNotSynced" : "toast.showcaseError";
 }
 
 export async function saveShowcase(userId: string, s: Showcase): Promise<void> {

@@ -367,6 +367,7 @@ const en: Translations = {
     uploadError: "Upload error: {error}",
     showcaseSaved: "Profile saved",
     showcaseError: "Could not save the profile: {error}",
+    showcaseBadgeNotSynced: "A chosen achievement isn't synced yet, try again in a moment.",
     logoutError: "Logout error: {error}",
     screenshotSaved: "📸 Screenshot saved!",
     screenshotNoGame: "No game running — launch a game first",
@@ -1108,6 +1109,8 @@ const en: Translations = {
     badgesHint: "(max {max})",
     noBadges: "No achievement unlocked yet.",
     save: "Save",
+    showcaseLoadError: "Couldn't load your customization.",
+    retry: "Retry",
   },
   friendsUi: {
     signInPrompt: "Sign in to add friends and see what they play.",

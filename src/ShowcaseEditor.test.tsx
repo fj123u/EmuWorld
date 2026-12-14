@@ -64,4 +64,20 @@ describe("ShowcaseEditor", () => {
     expect(opts.some((o) => (o as HTMLOptionElement).value === "")).toBe(true);
     expect(screen.getByDisplayValue(/Old Game/)).toBeTruthy();
   });
+
+  it("does not count a selected badge that is no longer listed toward the limit", () => {
+    const { container } = setup({ initial: { ...EMPTY_SHOWCASE, badges: ["gone", "a1"] } });
+    const toggles = Array.from(container.querySelectorAll<HTMLButtonElement>(".showcase-editor__badge"));
+    expect(toggles[0].getAttribute("aria-pressed")).toBe("true");
+    expect(toggles[2].disabled).toBe(false);
+    fireEvent.click(toggles[1]);
+    fireEvent.click(toggles[2]);
+    expect(toggles[2].getAttribute("aria-pressed")).toBe("true");
+    expect(toggles[3].disabled).toBe(true);
+  });
+
+  it("leaves the bio length to the code-point cut (no maxLength on the textarea)", () => {
+    const { container } = setup();
+    expect(container.querySelector("textarea")!.hasAttribute("maxlength")).toBe(false);
+  });
 });

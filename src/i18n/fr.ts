@@ -365,6 +365,7 @@ const fr = {
     uploadError: "Erreur d'envoi : {error}",
     showcaseSaved: "Profil enregistré",
     showcaseError: "Impossible d'enregistrer le profil : {error}",
+    showcaseBadgeNotSynced: "Un succès choisi n'est pas encore synchronisé, réessaie dans un instant.",
     logoutError: "Erreur de déconnexion : {error}",
     screenshotSaved: "📸 Capture d'écran enregistrée !",
     screenshotNoGame: "Aucun jeu en cours — lance d'abord un jeu",
@@ -1106,6 +1107,8 @@ const fr = {
     badgesHint: "(max {max})",
     noBadges: "Aucun succès débloqué pour l'instant.",
     save: "Enregistrer",
+    showcaseLoadError: "Impossible de charger ta personnalisation.",
+    retry: "Réessayer",
   },
   friendsUi: {
     signInPrompt: "Connecte-toi pour ajouter des amis et voir leur activité.",

@@ -39,7 +39,7 @@ import { findLobbyRom, isLobbyOpen, isValidHostCode, needsHostCode, parseNetplay
 import { LobbyPanel } from "./LobbyPanel";
 import { LobbyPage } from "./LobbyPage";
 import { ShowcaseView } from "./ShowcaseView";
-import { loadShowcase, saveShowcase, type Showcase } from "./profileShowcase";
+import { loadShowcase, loadShowcaseResult, saveShowcase, showcaseSaveErrorKey, type Showcase } from "./profileShowcase";
 import { ShowcaseEditor } from "./ShowcaseEditor";
 import { acceptLobbyInvite, LobbyInviteGone, supabaseLobbyChat } from "./lobbyApi";
 import { LobbyChat } from "./LobbyChat";
@@ -1937,6 +1937,8 @@ export default function App() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [myShowcase, setMyShowcase] = useState<Showcase | null>(null);
   const [myShowcaseLoaded, setMyShowcaseLoaded] = useState(false);
+  const [myShowcaseLoadError, setMyShowcaseLoadError] = useState(false);
+  const [myShowcaseReload, setMyShowcaseReload] = useState(0);
   const [newPseudo, setNewPseudo] = useState("");
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
@@ -3029,15 +3031,23 @@ export default function App() {
 
   // Own profile showcase: loaded each time the account modal opens.
   useEffect(() => {
-    if (!showAccountModal || !user) { setMyShowcaseLoaded(false); return; }
+    if (!showAccountModal || !user) { setMyShowcaseLoaded(false); setMyShowcaseLoadError(false); return; }
     let cancelled = false;
-    loadShowcase(user.id).then((s) => {
+    setMyShowcaseLoadError(false);
+    loadShowcaseResult(user.id).then((r) => {
       if (cancelled) return;
-      setMyShowcase(s);
-      setMyShowcaseLoaded(true);
+      if (r.ok) {
+        setMyShowcase(r.showcase);
+        setMyShowcaseLoaded(true);
+      } else {
+        // Never open the editor on a failed load: saving would overwrite the real showcase with blanks.
+        setMyShowcaseLoaded(false);
+        setMyShowcaseLoadError(true);
+        invoke("log_event", { level: "WARN", message: `Profil: chargement de la personnalisation échoué: ${r.error}` }).catch(() => {});
+      }
     });
     return () => { cancelled = true; };
-  }, [showAccountModal, user?.id]);
+  }, [showAccountModal, user?.id, myShowcaseReload]);
 
   const showcaseGames = useMemo(() => {
     const seen = new Set<string>();
@@ -3046,6 +3056,7 @@ export default function App() {
       const key = `${r.console}\u0001${r.name}`;
       if (!seen.has(key)) { seen.add(key); out.push({ console: r.console, name: r.name }); }
     }
+    out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
   }, [roms]);
 
@@ -9896,6 +9907,14 @@ export default function App() {
                 {/* Profile showcase editor */}
                 <div className="account-modal__section">
                   <label className="account-modal__label">{t("profile.customize")}</label>
+                  {myShowcaseLoadError && (
+                    <div className="account-modal__text">
+                      <p>{t("profile.showcaseLoadError")}</p>
+                      <button type="button" className="btn btn--sm gamepad-nav-item" onClick={() => setMyShowcaseReload((n) => n + 1)}>
+                        {t("profile.retry")}
+                      </button>
+                    </div>
+                  )}
                   {myShowcaseLoaded && (
                     <ShowcaseEditor
                       initial={myShowcase}
@@ -9905,10 +9924,13 @@ export default function App() {
                         try {
                           await saveShowcase(user.id, s);
                           setMyShowcase(s);
+                          invoke("log_event", { level: "INFO", message: "Profil: personnalisation enregistrée" }).catch(() => {});
                           showToast(t("toast.showcaseSaved"), "success");
                         } catch (err) {
                           const msg = err instanceof Error ? err.message : String(err);
-                          showToast(t("toast.showcaseError", { error: msg }), "error");
+                          invoke("log_event", { level: "ERROR", message: `Profil: enregistrement de la personnalisation → échec: ${msg}` }).catch(() => {});
+                          const key = showcaseSaveErrorKey(msg);
+                          showToast(key === "toast.showcaseBadgeNotSynced" ? t("toast.showcaseBadgeNotSynced") : t("toast.showcaseError", { error: msg }), "error");
                           throw err;
                         }
                       }}

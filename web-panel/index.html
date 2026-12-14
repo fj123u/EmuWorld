@@ -124,7 +124,7 @@
     .showcase-line { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); }
     .showcase-chip {
       background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border-strong);
-      border-radius: 999px; padding: 2px 10px;
+      border-radius: 999px; padding: 2px 10px; overflow-wrap: anywhere;
     }
     .profile-hero__name { font-size: 28px; font-weight: 800; margin: 0 0 4px; }
     .profile-hero__meta { color: var(--muted); font-size: 14px; }
@@ -1224,7 +1224,7 @@
       const bio = showcase.bio ? `<p class="showcase-bio">${esc(showcase.bio)}</p>` : '';
       const chips = [];
       if (showcase.pinned_game && showcase.pinned_console) {
-        chips.push(`<span class="showcase-chip">📌 Pinned: ${esc(showcase.pinned_game)} · ${esc(showcase.pinned_console)}</span>`);
+        chips.push(`<span class="showcase-chip">📌 Pinned: ${esc(cleanGameName(showcase.pinned_game))} · ${esc(showcase.pinned_console)}</span>`);
       }
       for (const id of (Array.isArray(showcase.featured_badges) ? showcase.featured_badges : [])) {
         const a = ACHIEVEMENTS.find((x) => x.id === id);
