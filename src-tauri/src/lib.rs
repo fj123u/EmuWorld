@@ -1734,8 +1734,11 @@ async fn launch_emulator(
         let emulator_id_for_task = emu.id.clone();
         let exe_name = emu.executable_name.clone();
         // The overlay's Perfs strip measures this process (or its successor).
-        let exe_file = std::path::Path::new(&exe_name).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| exe_name.clone());
-        perf::track(child.id(), &exe_file);
+        // Named after the program really spawned: retroarch.exe when the
+        // RetroAchievements redirect replaced the emulator.
+        let child_pid = child.id();
+        let spawned_file = exe_path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| exe_name.clone());
+        perf::track(child_pid, &spawned_file);
 
         // Save current session to disk for crash recovery
         let session_file = emuworld_base_dir().join("current_session.json");
@@ -1783,6 +1786,7 @@ async fn launch_emulator(
                 Ok(status) => println!("[Launch] Child exited ({:?}) for {}", status, name),
                 Err(e) => println!("[Launch] wait() failed: {}", e),
             }
+            perf::launched_exited(child_pid);
 
             // If the process exited very quickly (<120s), check if a successor process
             // with the same exe name is still running (handles RPCS3 process re-launch)
@@ -1814,7 +1818,7 @@ async fn launch_emulator(
                 // The journal the challenges are computed from.
                 sessions::record(&console, &name, elapsed, &emulator_id_for_task);
             }
-            perf::untrack();
+            perf::untrack(child_pid);
             let _ = app_handle.emit("game-closed", serde_json::json!({
                 "console": console,
                 "name": name,

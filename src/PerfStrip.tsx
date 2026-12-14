@@ -18,10 +18,14 @@ export default function PerfStrip() {
 
   useEffect(() => {
     let alive = true;
+    let pending = false; // a slow reading must not stack calls behind it
     const poll = () => {
+      if (pending) return;
+      pending = true;
       invoke<PerfSnapshot>("get_game_perf")
         .then((s) => { if (alive && s) setSnapshot(s); })
-        .catch(() => {}); // keep the last reading
+        .catch(() => {}) // keep the last reading
+        .finally(() => { pending = false; });
     };
     poll();
     const id = window.setInterval(poll, POLL_MS);

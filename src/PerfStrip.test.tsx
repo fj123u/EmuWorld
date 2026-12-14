@@ -61,4 +61,13 @@ describe("Perfs strip", () => {
     await act(async () => { vi.advanceTimersByTime(3000); });
     expect(backend.count("get_game_perf")).toBe(2);
   });
+
+  it("doesn't stack calls while a reading is still on its way", async () => {
+    vi.useFakeTimers();
+    const backend = mockBackend({ get_game_perf: () => new Promise(() => {}) });
+    render(<PerfStrip />);
+    await flush();
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    expect(backend.count("get_game_perf")).toBe(1);
+  });
 });
