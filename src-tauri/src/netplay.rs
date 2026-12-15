@@ -95,7 +95,7 @@ pub fn find_relay_session(list_json: &str, nick: &str) -> Option<RelaySession> {
 
 /// Settings shared by host and client, on top of EmuWorld's usual RetroArch ones.
 fn common_config(nick: &str) -> Vec<(&'static str, String)> {
-    let mut cfg: Vec<(&'static str, String)> = crate::retroarch_launch_settings(None)
+    let mut cfg: Vec<(&'static str, String)> = crate::retroarch_launch_settings(None, None)
         .into_iter()
         .map(|(k, v)| (k, v.to_string()))
         .collect();

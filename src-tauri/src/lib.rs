@@ -424,6 +424,7 @@ mod steamgriddb;
 mod sessions;
 mod logging;
 mod perf;
+mod fps_counter;
 
 /// The cover-search trace is a debugging aid, not an archive: past this size it
 /// starts over (it had reached 12 MB on a real library).
@@ -480,6 +481,10 @@ pub struct AppConfig {
     /// `Some(b)` writes `rewind_enable = "b"` before each RetroArch launch.
     #[serde(default)]
     pub retroarch_rewind: Option<bool>,
+    /// In-game FPS counter of the emulators: `None` touches nothing, `Some(b)`
+    /// switches the emulator's own counter on or off before each launch.
+    #[serde(default)]
+    pub fps_counter: Option<bool>,
 }
 
 impl Default for AppConfig {
@@ -491,6 +496,7 @@ impl Default for AppConfig {
             covers_directory: base.join("Covers").to_string_lossy().to_string(),
             bandwidth_limit_kbps: 0,
             retroarch_rewind: None,
+            fps_counter: None,
         }
     }
 }
@@ -546,7 +552,7 @@ fn save_config(config: AppConfig) -> Result<(), String> {
     BANDWIDTH_LIMIT_KBPS.store(config.bandwidth_limit_kbps, AtomicOrdering::Relaxed);
     let data = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
     fs::write(&path, data).map_err(|e| e.to_string())?;
-    push_log("INFO", &format!("Config sauvegardée (ROMs: {}, Émulateurs: {}, BW limit: {} KB/s, rewind RetroArch: {:?})", config.roms_directory, config.emulators_directory, config.bandwidth_limit_kbps, config.retroarch_rewind));
+    push_log("INFO", &format!("Config sauvegardée (ROMs: {}, Émulateurs: {}, BW limit: {} KB/s, rewind RetroArch: {:?}, compteur FPS: {:?})", config.roms_directory, config.emulators_directory, config.bandwidth_limit_kbps, config.retroarch_rewind, config.fps_counter));
     Ok(())
 }
 
@@ -1406,7 +1412,7 @@ fn uninstall_emulator(emulator_id: String) -> Result<String, String> {
 /// Settings EmuWorld writes to retroarch.cfg before every RetroArch launch:
 /// borderless fullscreen that keeps running when unfocused (the overlay
 /// takes focus), plus rewind when the user chose it in the settings.
-fn retroarch_launch_settings(rewind: Option<bool>) -> Vec<(&'static str, &'static str)> {
+fn retroarch_launch_settings(rewind: Option<bool>, fps: Option<bool>) -> Vec<(&'static str, &'static str)> {
     let mut settings = vec![
         ("video_fullscreen", "true"),
         ("video_windowed_fullscreen", "true"),
@@ -1417,6 +1423,9 @@ fn retroarch_launch_settings(rewind: Option<bool>) -> Vec<(&'static str, &'stati
     ];
     if let Some(enabled) = rewind {
         settings.push(("rewind_enable", if enabled { "true" } else { "false" }));
+    }
+    if let Some(shown) = fps {
+        settings.push(("fps_show", if shown { "true" } else { "false" }));
     }
     settings
 }
@@ -1647,15 +1656,21 @@ async fn launch_emulator(
     if effective_id == "retroarch" || effective_id.starts_with("retroarch-") {
         let cfg_path = emulators::retroarch_data_dir(&exe_path).join("retroarch.cfg");
         let cfg = fs::read_to_string(&cfg_path).unwrap_or_default();
-        let settings = retroarch_launch_settings(config.retroarch_rewind);
+        let settings = retroarch_launch_settings(config.retroarch_rewind, config.fps_counter);
         if let Some(rewind) = config.retroarch_rewind {
             push_log("INFO", &format!("RetroArch: rewind {} dans {}", if rewind { "activé" } else { "désactivé" }, cfg_path.display()));
+        }
+        if let Some(shown) = config.fps_counter {
+            push_log("INFO", &format!("RetroArch: compteur de FPS {} dans {}", if shown { "activé" } else { "désactivé" }, cfg_path.display()));
         }
         if let Err(e) = fs::write(&cfg_path, set_retroarch_cfg_values(&cfg, &settings)) {
             push_log("WARN", &format!("RetroArch: impossible d'écrire {}: {}", cfg_path.display(), e));
         }
         // No --fullscreen arg: config handles it via borderless windowed mode
     } else {
+        if let Some(on) = config.fps_counter {
+            fps_counter::apply(&effective_id, &exe_path, on);
+        }
         match effective_id.as_str() {
             "dolphin" => { if rom_path.is_some() { cmd.arg("-b"); } },
             "cemu" => { if rom_path.is_some() { cmd.arg("-f"); } },
@@ -8389,11 +8404,26 @@ mod tests {
     #[test]
     fn retroarch_rewind_follows_the_setting() {
         let rewind = |s: Option<bool>| {
-            super::retroarch_launch_settings(s).into_iter().find(|(k, _)| *k == "rewind_enable").map(|(_, v)| v)
+            super::retroarch_launch_settings(s, None).into_iter().find(|(k, _)| *k == "rewind_enable").map(|(_, v)| v)
         };
         assert_eq!(rewind(None), None, "never touch a rewind setting the user made in RetroArch");
         assert_eq!(rewind(Some(true)), Some("true"));
         assert_eq!(rewind(Some(false)), Some("false"));
+    }
+
+    #[test]
+    fn retroarch_fps_follows_the_setting() {
+        let fps = |s: Option<bool>| super::retroarch_launch_settings(None, s).into_iter().find(|(k, _)| *k == "fps_show").map(|(_, v)| v);
+        assert_eq!(fps(None), None);
+        assert_eq!(fps(Some(true)), Some("true"));
+        assert_eq!(fps(Some(false)), Some("false"));
+    }
+
+    #[test]
+    fn config_without_fps_field_still_loads() {
+        let old = r#"{"roms_directory":"D:\\Roms","emulators_directory":"C:\\Emu","covers_directory":"C:\\Covers"}"#;
+        let cfg: super::AppConfig = serde_json::from_str(old).unwrap();
+        assert_eq!(cfg.fps_counter, None);
     }
 
     #[test]
