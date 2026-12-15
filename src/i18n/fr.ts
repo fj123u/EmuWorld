@@ -343,6 +343,13 @@ const fr = {
     retryIn: "Réessaye dans {seconds} secondes.",
     serverUnreachable: "Le serveur des comptes EmuWorld ne répond pas. Vérifie ta connexion internet, ou réessaie plus tard : il est peut-être en maintenance.",
     usernameTooShort: "Le pseudo doit faire au moins 3 caractères.",
+    resetEmailMissing: "Entre l'adresse e-mail de ton compte.",
+    passwordTooShort: "Le mot de passe doit faire au moins 6 caractères.",
+    passwordMismatch: "Les deux mots de passe ne sont pas identiques.",
+    emailRateLimit: "Trop d'e-mails envoyés pour le moment. Réessaie dans une heure.",
+    emailNotAuthorized: "Le serveur des comptes n'a pas pu envoyer d'e-mail à cette adresse. Contacte le développeur d'EmuWorld.",
+    resetLinkInvalid: "Ce lien a expiré ou a déjà servi, ou il a été ouvert sur un autre PC. Redemande un e-mail depuis la fenêtre de connexion.",
+    samePassword: "Choisis un mot de passe différent de l'ancien.",
   },
 
   // Gamepad labels

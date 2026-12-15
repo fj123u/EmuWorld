@@ -19,4 +19,14 @@ describe("auth form errors", () => {
       .toBe('auth.retryIn {"seconds":"42"}');
     expect(authErrorMessage("Something else", t)).toBe("Something else");
   });
+
+  it("explains what went wrong with a password reset", () => {
+    expect(authErrorMessage("email rate limit exceeded", t)).toBe("auth.emailRateLimit");
+    expect(authErrorMessage("Email address not authorized", t)).toBe("auth.emailNotAuthorized");
+    expect(authErrorMessage("invalid flow state, no valid flow state found", t)).toBe("auth.resetLinkInvalid");
+    expect(authErrorMessage("invalid request: both auth code and code verifier should be non-empty", t)).toBe("auth.resetLinkInvalid");
+    expect(authErrorMessage("Email link is invalid or has expired", t)).toBe("auth.resetLinkInvalid");
+    expect(authErrorMessage("New password should be different from the old password.", t)).toBe("auth.samePassword");
+    expect(authErrorMessage("Password should be at least 6 characters.", t)).toBe("auth.passwordTooShort");
+  });
 });

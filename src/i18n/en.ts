@@ -345,6 +345,13 @@ const en: Translations = {
     retryIn: "Try again in {seconds} seconds.",
     serverUnreachable: "The EmuWorld account server isn't answering. Check your internet connection, or try again later: it may be under maintenance.",
     usernameTooShort: "The username must be at least 3 characters long.",
+    resetEmailMissing: "Enter your account's e-mail address.",
+    passwordTooShort: "The password must be at least 6 characters long.",
+    passwordMismatch: "The two passwords don't match.",
+    emailRateLimit: "Too many e-mails sent for now. Try again in an hour.",
+    emailNotAuthorized: "The account server couldn't send an e-mail to this address. Contact the EmuWorld developer.",
+    resetLinkInvalid: "This link has expired or was already used, or it was opened on another PC. Ask for a new e-mail from the sign-in window.",
+    samePassword: "Choose a password different from the old one.",
   },
 
   // Gamepad labels

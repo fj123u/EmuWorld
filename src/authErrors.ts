@@ -17,5 +17,10 @@ export function authErrorMessage(message: string, t: Translate): string {
   if (message.includes("Email not confirmed")) return t("auth.emailNotConfirmed");
   if (rateLimit) return t("auth.retryIn", { seconds: rateLimit[1] });
   if (message.includes("Invalid login credentials")) return t("auth.invalidCredentials");
+  if (/email rate limit exceeded/i.test(message)) return t("auth.emailRateLimit");
+  if (/email address not authorized/i.test(message)) return t("auth.emailNotAuthorized");
+  if (/invalid flow state|code verifier|expired/i.test(message)) return t("auth.resetLinkInvalid");
+  if (/should be different/i.test(message)) return t("auth.samePassword");
+  if (/password should be at least/i.test(message)) return t("auth.passwordTooShort");
   return message;
 }
