@@ -137,6 +137,8 @@ export function defaultHandlers(): Record<string, Handler> {
     launch_emulator: () => "Launched",
     // Tauri plugins
     "plugin:app|version": () => "0.0.0-test",
+    // Link the app was started with (Option<Vec<Url>>): none in the tests.
+    "plugin:deep-link|get_current": () => null,
     "plugin:opener|open_url": () => null,
     "plugin:updater|check": () => null,
     "plugin:window|is_fullscreen": () => false,

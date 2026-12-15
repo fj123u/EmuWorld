@@ -6,7 +6,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { emit } from "@tauri-apps/api/event";
 import en from "./i18n/en";
-import { mockBackend } from "./test/tauriMock";
+import { mockBackend, type Handler } from "./test/tauriMock";
 
 const auth = vi.hoisted(() => ({
   redirectType: null as string | null,
@@ -36,8 +36,8 @@ vi.mock("./supabase", () => {
 
 import App from "./App";
 
-async function renderApp() {
-  const backend = mockBackend();
+async function renderApp(overrides: Record<string, Handler> = {}) {
+  const backend = mockBackend(overrides);
   const utils = render(<App />);
   await waitFor(() => expect(backend.count("scan_roms")).toBeGreaterThan(0));
   return { backend, ...utils };
@@ -78,6 +78,24 @@ describe("Mot de passe oublié", () => {
     });
     await waitFor(() => expect(newPasswordWindow()).toBeTruthy());
     expect(auth.exchangeCodeForSession).toHaveBeenCalledWith("abc");
+  });
+
+  it("asks for the new password when the reset link started EmuWorld (app was closed)", async () => {
+    auth.redirectType = "PASSWORD_RECOVERY";
+    await renderApp({ "plugin:deep-link|get_current": () => ["emuworld://auth-callback?code=cold"] });
+    await waitFor(() => expect(newPasswordWindow()).toBeTruthy());
+    expect(auth.exchangeCodeForSession).toHaveBeenCalledWith("cold");
+    // Read once, not again when the listener effect re-runs.
+    expect(vi.mocked(auth.exchangeCodeForSession).mock.calls.filter(([code]) => code === "cold")).toHaveLength(1);
+  });
+
+  it("explains an expired reset link in the player's language", async () => {
+    const { container } = await renderApp();
+    openLogin(container);
+    await act(async () => {
+      await emit("oauth-callback", "emuworld://auth-callback#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+    });
+    await waitFor(() => expect(screen.getByText(en.auth.resetLinkInvalid)).toBeTruthy());
   });
 
   it("does not ask for a password after a normal Google/Discord sign-in", async () => {

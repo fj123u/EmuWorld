@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrent as getStartDeepLinks } from "@tauri-apps/plugin-deep-link";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase, Profile } from "./supabase";
 import type { User, Provider } from "@supabase/supabase-js";
@@ -2053,20 +2054,24 @@ export default function App() {
     });
   }, [appVersion]);
 
-  // OAuth return (loopback server or emuworld:// deep link)
+  // OAuth return (loopback server or emuworld:// deep link). A link that
+  // started the app (e-mail link clicked while EmuWorld was closed) never
+  // reaches the listener: it is read once with the deep-link plugin.
+  const startLinkCheckedRef = useRef(false);
   useEffect(() => {
     const log = (level: "INFO" | "WARN" | "ERROR", message: string) =>
       invoke("log_event", { level, message: `OAuth: ${message}` }).catch(() => {});
-    const unlistenPromise = listen<string>('oauth-callback', async (event) => {
-      const callback = parseAuthCallback(event.payload);
+    const handleCallback = async (url: string) => {
+      const callback = parseAuthCallback(url);
       if (!callback) {
         log("WARN", "retour sans code ni erreur, ignoré");
         return;
       }
       if (callback.kind === "error") {
         log("WARN", `connexion refusée: ${callback.message}`);
-        showToast(tl('toast.authError', { error: callback.message }), 'error');
-        setAuthError(callback.message);
+        const message = authErrorMessage(callback.message, tl);
+        showToast(tl('toast.authError', { error: message }), 'error');
+        setAuthError(message);
         setAuthLoading(false);
         return;
       }
@@ -2092,7 +2097,20 @@ export default function App() {
         setAuthError(message);
         setAuthLoading(false);
       }
-    });
+    };
+    const unlistenPromise = listen<string>('oauth-callback', (event) => handleCallback(event.payload));
+    if (!startLinkCheckedRef.current) {
+      startLinkCheckedRef.current = true;
+      getStartDeepLinks()
+        .then((urls) => {
+          const url = urls?.find((u) => u.startsWith("emuworld://"));
+          if (url) {
+            log("INFO", "lien emuworld:// reçu au démarrage");
+            handleCallback(url);
+          }
+        })
+        .catch(() => {});
+    }
 
     return () => {
       unlistenPromise.then(fn => fn());
