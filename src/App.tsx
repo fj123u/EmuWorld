@@ -190,6 +190,7 @@ interface AppConfig {
   bandwidth_limit_kbps: number;
   /** null/undefined = EmuWorld leaves RetroArch's own rewind setting alone. */
   retroarch_rewind?: boolean | null;
+  fps_counter?: boolean | null;
 }
 
 interface DownloadStats {
@@ -7401,6 +7402,31 @@ export default function App() {
 
                   <IidbSettings t={t} />
                   <SgdbSettings t={t} />
+
+                  <div className="settings__group">
+                    <div className="settings__group-title"><Gamepad2 size={16} /> {t("settings.inGame")}</div>
+                    <div className="settings__field">
+                      <div className="settings__field-info">
+                        <label className="settings__field-label">{t("settings.fpsCounter")}</label>
+                        <p className="settings__field-desc">{t("settings.fpsCounterDesc")}</p>
+                      </div>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                        {([null, true, false] as const).map(val => (
+                          <button
+                            key={String(val)}
+                            className={`btn btn--sm gamepad-nav-item ${(config.fps_counter ?? null) === val ? "btn--primary" : "btn--ghost"}`}
+                            onClick={async () => {
+                              const newCfg = { ...config, fps_counter: val };
+                              setConfig(newCfg);
+                              await invoke("save_config", { config: newCfg });
+                            }}
+                          >
+                            {t(val === null ? "settings.fpsUnchanged" : val ? "settings.on" : "settings.off")}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
 
                   <div className="settings__group">
                     <div className="settings__group-title"><Gamepad2 size={16} /> {t("settings.retroarch")}</div>

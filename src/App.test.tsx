@@ -330,6 +330,24 @@ describe("RetroArch rewind setting", () => {
   });
 });
 
+describe("FPS counter setting", () => {
+  it("saves the choice in the config, and can leave the emulators alone again", async () => {
+    const { container, backend } = await renderApp();
+    navTo(container, "Réglages");
+    const field = (await screen.findByText("Compteur de FPS")).closest(".settings__field") as HTMLElement;
+    const button = (name: string) => [...field.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    expect(button("Ne pas toucher").className).toContain("btn--primary");
+
+    await act(async () => { fireEvent.click(button("Activé")); });
+    const saved = () => backend.calls.filter((c) => c.cmd === "save_config").pop()?.args?.config;
+    expect(saved()).toMatchObject({ roms_directory: "D:\\Roms", fps_counter: true });
+    expect(button("Activé").className).toContain("btn--primary");
+
+    await act(async () => { fireEvent.click(button("Ne pas toucher")); });
+    expect(saved()).toMatchObject({ fps_counter: null });
+  });
+});
+
 describe("achievement celebration", () => {
   const unlocked = [
     { id: "first_launch", name: "Premier pas", description: "Lancer un premier jeu", icon: "🎮", unlocked: true, unlocked_at: "2026-11-05T10:00:00Z", hidden: false },
