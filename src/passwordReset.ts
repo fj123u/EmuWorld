@@ -39,7 +39,8 @@ export async function saveNewPassword(auth: ResetAuth, password: string): Promis
   return error ? error.message : null;
 }
 
-/** `exchangeCodeForSession` returns redirectType "PASSWORD_RECOVERY" for a reset link. */
-export function isRecoveryExchange(data: { redirectType?: string | null } | null | undefined): boolean {
-  return data?.redirectType === "PASSWORD_RECOVERY";
+/** `exchangeCodeForSession` returns redirectType "PASSWORD_RECOVERY" for a reset link
+ * (at run time: the typings of this supabase-js version do not declare it). */
+export function isRecoveryExchange(data: object | null | undefined): boolean {
+  return (data as { redirectType?: unknown } | null | undefined)?.redirectType === "PASSWORD_RECOVERY";
 }

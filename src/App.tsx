@@ -10,6 +10,8 @@ import type { User, Provider } from "@supabase/supabase-js";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { check as checkForUpdate } from "@tauri-apps/plugin-updater";
 import { authErrorMessage } from "./authErrors";
+import { isRecoveryExchange, requestPasswordReset, saveNewPassword } from "./passwordReset";
+import { ForgotPasswordForm, NewPasswordModal } from "./PasswordResetWindows";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { useTranslation, type Locale } from "./i18n";
 import { DEFAULT_COLLECTIONS } from "./defaultCollections";
@@ -1934,6 +1936,35 @@ export default function App() {
   const [loginPseudo, setLoginPseudo] = useState("");
   const [isSignUp, setIsSignUp] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // "Mot de passe oublié ?": the login window's view, and the window opened
+  // when a reset link brings the player back (passwordReset.ts).
+  const [loginView, setLoginView] = useState<"auth" | "forgot">("auth");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  useEffect(() => {
+    if (!showLoginModal) setLoginView("auth");
+  }, [showLoginModal]);
+  const logPassword = (level: "INFO" | "WARN" | "ERROR", message: string) =>
+    invoke("log_event", { level, message: `Mot de passe: ${message}` }).catch(() => {});
+  const sendPasswordReset = async (email: string) => {
+    logPassword("INFO", "demande de réinitialisation");
+    const failure = await requestPasswordReset(supabase.auth, email, authCallbackUrl());
+    if (failure) {
+      logPassword("WARN", `e-mail non envoyé: ${failure}`);
+      return authErrorMessage(failure, t);
+    }
+    logPassword("INFO", "e-mail de réinitialisation demandé");
+    return null;
+  };
+  const saveRecoveredPassword = async (password: string) => {
+    const failure = await saveNewPassword(supabase.auth, password);
+    if (failure) {
+      logPassword("WARN", `nouveau mot de passe refusé: ${failure}`);
+      return authErrorMessage(failure, t);
+    }
+    logPassword("INFO", "nouveau mot de passe enregistré");
+    showToast(t("toast.passwordChanged"), "success");
+    return null;
+  };
   const [authError, setAuthError] = useState<string | null>(null);
   
   // Account settings
@@ -2040,16 +2071,25 @@ export default function App() {
         return;
       }
       try {
-        const { error } = await supabase.auth.exchangeCodeForSession(callback.code);
+        const { data, error } = await supabase.auth.exchangeCodeForSession(callback.code);
         if (error) throw error;
+        if (isRecoveryExchange(data)) {
+          // A "Mot de passe oublié ?" link: signed in, now ask for the new password.
+          log("INFO", "lien de réinitialisation du mot de passe reçu");
+          setShowLoginModal(false);
+          setAuthLoading(false);
+          setShowNewPassword(true);
+          return;
+        }
         log("INFO", "session ouverte");
         showToast(tl('toast.connected'), 'success');
         setShowLoginModal(false);
         setAuthLoading(false);
       } catch (e: any) {
         log("ERROR", `échange du code impossible: ${e?.message ?? e}`);
-        showToast(tl('toast.authError', { error: e?.message ?? String(e) }), 'error');
-        setAuthError(e?.message ?? String(e));
+        const message = authErrorMessage(e?.message ?? String(e), tl);
+        showToast(tl('toast.authError', { error: message }), 'error');
+        setAuthError(message);
         setAuthLoading(false);
       }
     });
@@ -10678,6 +10718,13 @@ export default function App() {
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
               onClick={(e) => e.stopPropagation()}
             >
+              {loginView === "forgot" ? (
+                <ForgotPasswordForm
+                  initialEmail={loginEmail}
+                  onSend={sendPasswordReset}
+                  onBack={() => setLoginView("auth")}
+                />
+              ) : (<>
               <div className="login-modal__header">
                 <img src={appIcon} alt="" className="login-modal__logo app-logo" />
                 <h2 className="login-modal__title">{isSignUp ? t("login.createTitle") : t("login.welcomeBack")}</h2>
@@ -10742,6 +10789,15 @@ export default function App() {
                     onKeyDown={(e) => e.key === 'Enter' && handleEmailAuth()}
                   />
                 </div>
+                {!isSignUp && (
+                  <button
+                    type="button"
+                    className="login-modal__switch login-modal__forgot-link gamepad-nav-item"
+                    onClick={() => { setLoginView("forgot"); setAuthError(null); }}
+                  >
+                    {t("auth.forgotPassword")}
+                  </button>
+                )}
                 <button className="login-modal__submit" onClick={handleEmailAuth} disabled={authLoading}>
                   {authLoading ? t("login.loading") : isSignUp ? t("login.createButton") : t("login.signInButton")}
                 </button>
@@ -10752,8 +10808,15 @@ export default function App() {
                   {isSignUp ? t("login.haveAccount") : t("login.noAccount")}
                 </button>
               </div>
+              </>)}
             </motion.div>
           </motion.div>
+        )}
+        {showNewPassword && (
+          <NewPasswordModal
+            onSave={saveRecoveredPassword}
+            onClose={() => setShowNewPassword(false)}
+          />
         )}
       </AnimatePresence>
 
