@@ -31,7 +31,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 - [ ] **Cheats database** *(moyen)* — codes Action Replay / GameShark activables en un clic avant de lancer le jeu
 - [ ] **Input display / macros** *(moyen)* — inputs en overlay (streams), enregistrer et rejouer des macros
 - [ ] **Auto-config émulateurs** *(moyen)* — détecter GPU/CPU et régler chaque émulateur automatiquement
-- [~] **Performance monitoring** *(quick win)* — processeur / RAM / session faits (15/12) ; FPS et latence pas mesurables de l'extérieur
+- [~] **Performance monitoring** *(quick win)* — processeur / RAM / session faits (15/12) ; FPS et latence pas mesurables de l'extérieur; FPS : compteur intégré des émulateurs activable depuis les Réglages (15/12)
 
 ### 👥 Social & profil
 
