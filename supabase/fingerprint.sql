@@ -1,6 +1,7 @@
 -- Structure fingerprint of what EmuWorld added to its Supabase database:
 -- one sorted text line per table, column, constraint, index, access rule,
--- function, trigger, view, grant, storage bucket and realtime table.
+-- function (schemas public and private), trigger, view, grant, storage
+-- bucket and realtime table.
 -- Same query on the live project (execute_sql) and on the throwaway Postgres
 -- of supabase/test/verify.sh: the two outputs must be identical.
 -- Long definitions are reduced to their md5, which still compares them whole.
@@ -12,9 +13,9 @@ tbl as (
 ),
 fn as (
   select p.oid, p.proname, p.proacl, p.proowner,
-         p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as sig
+         n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as sig
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public'
+  where n.nspname in ('public', 'private')
     and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
 ),
 roles as (
@@ -67,6 +68,12 @@ lines as (
   from fn f cross join lateral aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) x
   join roles r on r.oid = x.grantee
   group by f.sig, r.rolname
+  union all
+  select 'grant|schema|' || n.nspname || '|' || r.rolname || '|' || string_agg(x.privilege_type, ',' order by x.privilege_type)
+  from pg_namespace n cross join lateral aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) x
+  join roles r on r.oid = x.grantee
+  where n.nspname in ('public', 'private')
+  group by n.nspname, r.rolname
   union all
   select 'bucket|' || id || '|' || public || '|' || coalesce(file_size_limit::text, '') || '|'
          || coalesce(array_to_string(array(select m from unnest(allowed_mime_types) m order by m), ','), '')
