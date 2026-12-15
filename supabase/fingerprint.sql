@@ -58,6 +58,13 @@ lines as (
   join roles r on r.oid = x.grantee
   group by t.relname, r.rolname
   union all
+  select 'grant|view|' || c.relname || '|' || r.rolname || '|' || string_agg(x.privilege_type, ',' order by x.privilege_type)
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
+  join roles r on r.oid = x.grantee
+  where n.nspname = 'public' and c.relkind = 'v'
+  group by c.relname, r.rolname
+  union all
   select 'grant|column|' || t.relname || '.' || a.attname || '|' || r.rolname || '|' || string_agg(x.privilege_type, ',' order by x.privilege_type)
   from tbl t join pg_attribute a on a.attrelid = t.oid and a.attnum > 0 and not a.attisdropped and a.attacl is not null
   cross join lateral aclexplode(a.attacl) x

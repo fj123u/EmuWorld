@@ -91,6 +91,15 @@ ddl(section, ord, stmt) as (
                     where x.grantee = (select oid from pg_roles where rolname = r.rolname) and x.privilege_type = tp.priv)
   group by t.relname, r.rolname
   union all
+  -- view privileges the API roles lack compared to Supabase's default ALL
+  select 110, '0|' || c.relname || '|' || r.rolname,
+         format('revoke %s on public.%I from %I;', string_agg(lower(tp.priv), ', ' order by tp.priv), c.relname, r.rolname)
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join api_roles r cross join table_privs tp
+  where n.nspname = 'public' and c.relkind = 'v'
+    and not exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) x
+                    where x.grantee = (select oid from pg_roles where rolname = r.rolname) and x.privilege_type = tp.priv)
+  group by c.relname, r.rolname
+  union all
   -- column privileges granted on top of the table ones
   select 110, '2|' || t.relname || '|' || a.attname || '|' || pr.rolname,
          format('grant %s (%I) on public.%I to %I;', lower(x.privilege_type), a.attname, t.relname, pr.rolname)

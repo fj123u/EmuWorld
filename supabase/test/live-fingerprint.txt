@@ -382,6 +382,12 @@ grant|table|user_achievements|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SEL
 grant|table|versus_challenges|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 grant|table|versus_challenges|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 grant|table|versus_challenges|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|view|achievement_rarity|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|view|achievement_rarity|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|view|achievement_rarity|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|view|playtime_leaderboard|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|view|playtime_leaderboard|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|view|playtime_leaderboard|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 index|activity_feed|activity_feed_pkey|3f6572f6f81fe7bf76c6f1e10bb2536b
 index|activity_feed|idx_activity_feed_created|05823f06319183020b32625566913e18
 index|activity_feed|idx_activity_feed_user|2d5df720cc240181fa5a943b9ca5d291
