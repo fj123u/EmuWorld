@@ -1,0 +1,17 @@
+# md5 of the fingerprint lines (supabase/fingerprint.sql) of the live project,
+# per kind and for ALL, joined with "\n" in "C" order. Taken 2026-12-15 with
+# execute_sql (read-only). Live search_path: "$user", public, extensions; PG 17.11.
+ALL|573|1529fc7fbb5c5f95525418805345a0c1
+bucket|3|8769178e4917143d080560c80c6fba05
+column|174|fb915374d1d3be950410bdf9308b9410
+constraint|88|741d06620913ed60d3fdd056b0567127
+extension|2|9290d6ece501522fa670de3f1da3c63a
+function|8|ecc925de726f5d0c7fb03b1d322123a2
+grant|98|ee28e2db2559301fae77d3564a84c3a1
+index|59|077ee607abc1af9dbdc0da5bdb8b98e4
+policy|78|2c9d3e65470954635545486fc911e5e4
+realtime|8|327057436a86e1bd3401b38fa756edf4
+rls|23|8764bc801143591e9bbce423669ad0ed
+table|23|91dd37d5ab00c7442acfcca6a183831a
+trigger|7|e07680f242a87774974eb51391b44970
+view|2|ca9a26015f2c98e09f8bcfaf75612d96
