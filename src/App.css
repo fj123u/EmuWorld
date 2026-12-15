@@ -7597,3 +7597,30 @@ html.pad-input, html.pad-input * { cursor: none !important; }
 .perf-strip__value--high { color: #ef4444; }
 .perf-strip__none { color: rgba(255,255,255,0.5); }
 .perf-strip__session { margin-left: auto; font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.6); }
+
+/* « Mot de passe oublié ? » (PasswordReset.tsx) */
+.login-modal__notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: var(--accent-green-soft, color-mix(in srgb, var(--accent-blue) 12%, transparent));
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.login-modal__notice svg { flex-shrink: 0; margin-top: 1px; }
+.login-modal__forgot-link { align-self: flex-end; margin-top: -4px; }
+.login-modal__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.login-modal__close:hover { color: var(--text-primary); }
