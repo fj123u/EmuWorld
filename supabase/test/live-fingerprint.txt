@@ -1,0 +1,584 @@
+bucket|avatars|true|5242880|image/gif,image/jpeg,image/png,image/webp
+bucket|chat-images|true|5242880|image/gif,image/jpeg,image/png,image/webp
+bucket|savestates|false|33554432|
+column|activity_feed|console|text||false|
+column|activity_feed|created_at|timestamp with time zone|now()|false|
+column|activity_feed|details|text||false|
+column|activity_feed|event_type|text||true|
+column|activity_feed|game_name|text||false|
+column|activity_feed|id|uuid|gen_random_uuid()|true|
+column|activity_feed|user_id|uuid||true|
+column|announcements|active|boolean|true|false|
+column|announcements|created_at|timestamp with time zone|now()|true|
+column|announcements|expires_at|timestamp with time zone||false|
+column|announcements|id|uuid|gen_random_uuid()|true|
+column|announcements|link_label|text||false|
+column|announcements|link_url|text||false|
+column|announcements|max_version|text||false|
+column|announcements|message|text||true|
+column|announcements|min_version|text||false|
+column|announcements|title|text||true|
+column|announcements|type|text|'info'::text|true|
+column|challenge_participants|challenge_id|text||true|
+column|challenge_participants|completed_at|timestamp with time zone||false|
+column|challenge_participants|completed|boolean|false|true|
+column|challenge_participants|id|uuid|gen_random_uuid()|true|
+column|challenge_participants|joined_at|timestamp with time zone|now()|true|
+column|challenge_participants|progress|integer|0|true|
+column|challenge_participants|user_id|uuid||true|
+column|challenge_progress|challenge_id|text||true|
+column|challenge_progress|completed_at|timestamp with time zone||false|
+column|challenge_progress|goal|integer||true|
+column|challenge_progress|period_key|text||true|
+column|challenge_progress|progress|integer|0|true|
+column|challenge_progress|updated_at|timestamp with time zone|now()|true|
+column|challenge_progress|user_id|uuid||true|
+column|community_themes|accent_hue|integer||false|
+column|community_themes|base_theme|text|'default'::text|true|
+column|community_themes|created_at|timestamp with time zone|now()|true|
+column|community_themes|custom_css|jsonb|'{}'::jsonb|false|
+column|community_themes|description|text|''::text|false|
+column|community_themes|downloads|integer|0|true|
+column|community_themes|id|uuid|gen_random_uuid()|true|
+column|community_themes|name|text||true|
+column|community_themes|user_id|uuid||true|
+column|friendships|addressee_id|uuid||true|
+column|friendships|created_at|timestamp with time zone|now()|false|
+column|friendships|id|uuid|gen_random_uuid()|true|
+column|friendships|requester_id|uuid||true|
+column|friendships|status|text|'pending'::text|true|
+column|friendships|updated_at|timestamp with time zone|now()|false|
+column|game_guides|content|text||true|
+column|game_guides|created_at|timestamp with time zone|now()|true|
+column|game_guides|game_console|text||true|
+column|game_guides|game_name|text||true|
+column|game_guides|id|uuid|gen_random_uuid()|true|
+column|game_guides|section|text||true|
+column|game_guides|title|text||true|
+column|game_guides|updated_at|timestamp with time zone|now()|true|
+column|game_guides|upvotes|integer|0|true|
+column|game_guides|user_id|uuid||true|
+column|game_reviews|comment|text||false|
+column|game_reviews|created_at|timestamp with time zone|now()|true|
+column|game_reviews|game_console|text||true|
+column|game_reviews|game_name|text||true|
+column|game_reviews|id|uuid|gen_random_uuid()|true|
+column|game_reviews|rating|smallint||true|
+column|game_reviews|updated_at|timestamp with time zone|now()|true|
+column|game_reviews|user_id|uuid||true|
+column|guide_votes|guide_id|uuid||true|
+column|guide_votes|id|uuid|gen_random_uuid()|true|
+column|guide_votes|user_id|uuid||true|
+column|lobbies|created_at|timestamp with time zone|now()|true|
+column|lobbies|game_console|text||true|
+column|lobbies|game_name|text||true|
+column|lobbies|host_id|uuid||true|
+column|lobbies|id|uuid|gen_random_uuid()|true|
+column|lobbies|max_players|integer|2|true|
+column|lobbies|netplay_code|text||false|
+column|lobbies|status|text|'waiting'::text|true|
+column|lobbies|updated_at|timestamp with time zone|now()|true|
+column|lobby_members|id|uuid|gen_random_uuid()|true|
+column|lobby_members|is_ready|boolean|false|true|
+column|lobby_members|joined_at|timestamp with time zone|now()|true|
+column|lobby_members|lobby_id|uuid||true|
+column|lobby_members|user_id|uuid||true|
+column|lobby_messages|content|text||true|
+column|lobby_messages|created_at|timestamp with time zone|now()|true|
+column|lobby_messages|id|uuid|gen_random_uuid()|true|
+column|lobby_messages|lobby_id|uuid||true|
+column|lobby_messages|user_id|uuid|auth.uid()|true|
+column|messages|content|text||true|
+column|messages|created_at|timestamp with time zone|now()|false|
+column|messages|id|uuid|gen_random_uuid()|true|
+column|messages|read_at|timestamp with time zone||false|
+column|messages|receiver_id|uuid||true|
+column|messages|sender_id|uuid||true|
+column|playtime_emulators|emulator_id|text||true|
+column|playtime_emulators|seconds|bigint|0|true|
+column|playtime_emulators|updated_at|timestamp with time zone|now()|true|
+column|playtime_emulators|user_id|uuid||true|
+column|playtime_games|active_days|jsonb|'[]'::jsonb|true|
+column|playtime_games|console|text||true|
+column|playtime_games|favorite|boolean|false|true|
+column|playtime_games|first_played|timestamp with time zone||false|
+column|playtime_games|last_emulator_id|text||false|
+column|playtime_games|last_played|timestamp with time zone||false|
+column|playtime_games|launches|integer|0|true|
+column|playtime_games|longest_session|bigint|0|true|
+column|playtime_games|monthly|jsonb|'{}'::jsonb|true|
+column|playtime_games|name|text||true|
+column|playtime_games|notes|text||false|
+column|playtime_games|rating|smallint||false|
+column|playtime_games|seconds|bigint|0|true|
+column|playtime_games|updated_at|timestamp with time zone|now()|true|
+column|playtime_games|user_id|uuid||true|
+column|playtime_notes|console|text||true|
+column|playtime_notes|name|text||true|
+column|playtime_notes|notes|text||true|
+column|playtime_notes|updated_at|timestamp with time zone|now()|true|
+column|playtime_notes|user_id|uuid|auth.uid()|true|
+column|presence|current_console|text||false|
+column|presence|current_game|text||false|
+column|presence|status|text|'online'::text|true|
+column|presence|updated_at|timestamp with time zone|now()|false|
+column|presence|user_id|uuid||true|
+column|profile_showcase|banner|text||false|
+column|profile_showcase|bio|text||false|
+column|profile_showcase|featured_badges|text[]|'{}'::text[]|true|
+column|profile_showcase|pinned_console|text||false|
+column|profile_showcase|pinned_game|text||false|
+column|profile_showcase|updated_at|timestamp with time zone|now()|true|
+column|profile_showcase|user_id|uuid||true|
+column|profiles|avatar_url|text||false|
+column|profiles|full_name|text||false|
+column|profiles|id|uuid||true|
+column|profiles|public_profile|boolean|false|true|
+column|profiles|updated_at|timestamp with time zone||false|
+column|profiles|username|text||false|
+column|shared_collections|console|text||true|
+column|shared_collections|created_at|timestamp with time zone|now()|false|
+column|shared_collections|id|uuid|gen_random_uuid()|true|
+column|shared_collections|links|jsonb||true|
+column|shared_collections|name|text||true|
+column|shared_collections|password|text||false|
+column|shared_collections|user_id|uuid||false|
+column|shared_savestates|console|text||true|
+column|shared_savestates|core|text||false|
+column|shared_savestates|created_at|timestamp with time zone|now()|true|
+column|shared_savestates|game_name|text||true|
+column|shared_savestates|id|uuid|gen_random_uuid()|true|
+column|shared_savestates|label|text||false|
+column|shared_savestates|recipient_id|uuid||true|
+column|shared_savestates|sender_id|uuid|auth.uid()|true|
+column|shared_savestates|size_bytes|bigint||true|
+column|shared_savestates|slot|integer||false|
+column|shared_savestates|storage_path|text||true|
+column|shared_savestates|thumbnail|text||false|
+column|user_achievements|achievement_id|text||true|
+column|user_achievements|unlocked_at|timestamp with time zone|now()|true|
+column|user_achievements|user_id|uuid||true|
+column|versus_challenges|challenge_type|text||true|
+column|versus_challenges|challenger_id|uuid||true|
+column|versus_challenges|challenger_progress|integer|0|true|
+column|versus_challenges|created_at|timestamp with time zone|now()|true|
+column|versus_challenges|duration_days|integer|7|true|
+column|versus_challenges|ends_at|timestamp with time zone||false|
+column|versus_challenges|finished_at|timestamp with time zone||false|
+column|versus_challenges|game_console|text||false|
+column|versus_challenges|game_name|text||false|
+column|versus_challenges|goal_description|text||true|
+column|versus_challenges|id|uuid|gen_random_uuid()|true|
+column|versus_challenges|opponent_id|uuid||true|
+column|versus_challenges|opponent_progress|integer|0|true|
+column|versus_challenges|rules|jsonb||false|
+column|versus_challenges|started_at|timestamp with time zone||false|
+column|versus_challenges|status|text|'pending'::text|true|
+column|versus_challenges|winner_id|uuid||false|
+constraint|activity_feed|activity_feed_event_type_check|d4efe6191ebd9a68f44dd80c14c4ef91
+constraint|activity_feed|activity_feed_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|activity_feed|activity_feed_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|announcements|announcements_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|announcements|announcements_type_check|6be9bd9fe77100d92f4bf6f1330bd9e8
+constraint|challenge_participants|challenge_participants_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|challenge_participants|challenge_participants_user_id_challenge_id_key|293d8d038b0403da61528fe30761095c
+constraint|challenge_progress|challenge_progress_challenge_id_check|f075f61dff028e3c9ad7544e49b76e64
+constraint|challenge_progress|challenge_progress_check|6f506340a3206e007e48192a3e4e98bd
+constraint|challenge_progress|challenge_progress_goal_check|e75afb291767d54dce7a8c140ab67ef3
+constraint|challenge_progress|challenge_progress_period_key_check|6c4ed89f0fee26493f7ba2114e15d029
+constraint|challenge_progress|challenge_progress_pkey|a5c9452fdbbb607653776b989b3ce83b
+constraint|challenge_progress|challenge_progress_progress_check|397d3cdaedf3ccee1d8b426dbac3b737
+constraint|challenge_progress|challenge_progress_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|community_themes|community_themes_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|friendships|friendships_addressee_id_fkey|ed8c79b6274769e065bab95b8b654036
+constraint|friendships|friendships_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|friendships|friendships_requester_id_addressee_id_key|9cdb8ae476b71cf1decdca03fdd10f42
+constraint|friendships|friendships_requester_id_fkey|85533b4480bce5bbf7ddd1f977158107
+constraint|friendships|friendships_status_check|1e346e53b8e3da44a2181d69169ff001
+constraint|game_guides|game_guides_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|game_guides|game_guides_section_check|9f320f8be41364da4273835dba23a4bb
+constraint|game_reviews|game_reviews_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|game_reviews|game_reviews_rating_check|606e47492202363ca3377410b0a82ff7
+constraint|game_reviews|game_reviews_user_id_game_name_game_console_key|84db10fc4b4ecea0f5351a91be57028e
+constraint|guide_votes|guide_votes_guide_id_fkey|ea7d3bdd23c3c7b712d158378c43d161
+constraint|guide_votes|guide_votes_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|guide_votes|guide_votes_user_id_guide_id_key|c3ad26499e6357528a4678f1e2ece465
+constraint|lobbies|lobbies_netplay_code_length|2bfd7e88dadc4527f96bd4e75e0dbdb0
+constraint|lobbies|lobbies_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|lobbies|lobbies_status_check|638058ca90b15f8d54726706cb354da2
+constraint|lobby_members|lobby_members_lobby_id_fkey|2054c14ac747ea335a4ecc59130580b7
+constraint|lobby_members|lobby_members_lobby_id_user_id_key|c992c7b7da60c5a254cae5710c3a03cd
+constraint|lobby_members|lobby_members_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|lobby_messages|lobby_messages_content_check|c0f156d3863ec4627569f0a0f8300919
+constraint|lobby_messages|lobby_messages_lobby_id_fkey|2054c14ac747ea335a4ecc59130580b7
+constraint|lobby_messages|lobby_messages_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|lobby_messages|lobby_messages_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|messages|messages_content_check|765985715a54c37c8b13817ebb8f7324
+constraint|messages|messages_content_length|60723feff1f49c52548964779cf38792
+constraint|messages|messages_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|messages|messages_receiver_id_fkey|a830481335266b9aa2147c7f5a7b5b12
+constraint|messages|messages_sender_id_fkey|713310d5d39bdddf1305e54a03bf3df3
+constraint|playtime_emulators|playtime_emulators_pkey|a3d6c8d6264052a91ddd64a5098aec4c
+constraint|playtime_emulators|playtime_emulators_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|playtime_games|longest_session_sane|9736e197a58181102c618ad45137f329
+constraint|playtime_games|monthly_shape_sane|c560dba3e0abcc301dea145e1134b29b
+constraint|playtime_games|playtime_games_pkey|efc661abd3859e25cd5b3d03dedda9ee
+constraint|playtime_games|playtime_games_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|playtime_games|playtime_launches_max|81b96db03e36326f7c671665a6f56c84
+constraint|playtime_games|playtime_seconds_max|c38b8734a2a0a35bf1fcd774f0b45b1b
+constraint|playtime_games|seconds_sane|287187a9632f143f1697466c333253d4
+constraint|playtime_notes|playtime_notes_notes_check|52d2a681422a11c4f032ee15ca68c9b3
+constraint|playtime_notes|playtime_notes_pkey|efc661abd3859e25cd5b3d03dedda9ee
+constraint|playtime_notes|playtime_notes_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|presence|presence_pkey|0a0db78b5fb70bf8475b3bd434e6842b
+constraint|presence|presence_status_check|ddc614d0b24b15ec6b453e2272d2bc5f
+constraint|presence|presence_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|profile_showcase|profile_showcase_pkey|0a0db78b5fb70bf8475b3bd434e6842b
+constraint|profile_showcase|profile_showcase_user_id_fkey|f52ea365e97de6e8cafd675b03a940e4
+constraint|profile_showcase|showcase_badges_max3|5160cabce901c788942d58d03d3d5b18
+constraint|profile_showcase|showcase_banner_valid|d4391991cac989383ea20e301430abd5
+constraint|profile_showcase|showcase_bio_len|33a77c914655d6b74cce8b463264ac37
+constraint|profile_showcase|showcase_pinned_both_or_none|bb3f9cb81802abbb09c252042ffde5ec
+constraint|profiles|profiles_id_fkey|0061c9fb3a9abcf2edbcd4a42467a9c3
+constraint|profiles|profiles_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|profiles|profiles_username_key|1082d32b501ba3aadef55e2c9b374d4c
+constraint|profiles|username_length|58f02f75a6b68e1c9a15c9e40a232b3c
+constraint|shared_collections|shared_collections_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|shared_collections|shared_collections_user_id_fkey|e6f2b822f3d1e554defc759e49a034fa
+constraint|shared_savestates|shared_savestates_check1|9bec0cdaa67715c4767a28eacb946779
+constraint|shared_savestates|shared_savestates_check|4316d78fe60cbd364e82f0453dfd259c
+constraint|shared_savestates|shared_savestates_console_check|8e5ebe5ef5ff4f0298fe2f02f2549c51
+constraint|shared_savestates|shared_savestates_core_check|55e25840079207cf15ec21379b26cbee
+constraint|shared_savestates|shared_savestates_game_name_check|1c8cbd017bce95808e5618e3b36a6c48
+constraint|shared_savestates|shared_savestates_label_check|468132423d86cde0547d4cd537dac129
+constraint|shared_savestates|shared_savestates_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|shared_savestates|shared_savestates_recipient_id_fkey|b783e2b63a15b1475f9c889bf1180cf2
+constraint|shared_savestates|shared_savestates_sender_id_fkey|713310d5d39bdddf1305e54a03bf3df3
+constraint|shared_savestates|shared_savestates_size_bytes_check|e8a36caaa542ef6bacf640309f772e7b
+constraint|shared_savestates|shared_savestates_slot_check|35d59741aa5792cc041eae5413fe82e8
+constraint|shared_savestates|shared_savestates_storage_path_key|0927748ee0c0c1848334f147e44534a4
+constraint|shared_savestates|shared_savestates_thumbnail_check|a91e115468ce5f702dcdcb5ce42200c7
+constraint|user_achievements|user_achievements_pkey|22e33243e37c3fef86f84ff60e4ec441
+constraint|user_achievements|user_achievements_user_id_fkey|85d8b2f5f0c0f6b4dcb854efb61a8cb1
+constraint|versus_challenges|versus_challenges_challenge_type_check|a423647d42b67c6509451fb03650644f
+constraint|versus_challenges|versus_challenges_pkey|4c6419b3704337bbfe50f018842a9ad3
+constraint|versus_challenges|versus_challenges_status_check|1a35be953f5a48d87296b7531fb74c00
+extension|pgcrypto
+extension|uuid-ossp
+function|private.are_friends(p_a uuid, p_b uuid)|448a1e24c16276db2d67c1e01b80e7b8
+function|private.is_lobby_host(p_lobby uuid, p_user uuid)|4cfd1e81017b737a967ead77eda17265
+function|private.is_lobby_member(p_lobby uuid, p_user uuid)|2553c9b2bef72aa5f21b7ba5e00b4a31
+function|public.challenge_period_start(key text)|86eb03333842003e4808dc263e681254
+function|public.challenge_progress_guard()|d4da61efe8d4bbf3485634bf3b7344aa
+function|public.close_versus(versus_id uuid)|95e34d18f63611d8861a945cb10bc86a
+function|public.increment_theme_downloads(theme_id uuid)|d41ed11b478938d9798b36a561570b30
+function|public.playtime_games_keep_notes_private()|7a3591c1109bb57a96723cea323e5a82
+function|public.set_updated_at()|02092079ad584cbf7c3fd90ac7ab8e3d
+function|public.update_updated_at()|c44f6e823600f8d629df733944f31722
+function|public.versus_guard()|01315ca365bb9dd1c79e586c79d65c86
+grant|column|friendships.status|authenticated|UPDATE
+grant|column|lobby_members.is_ready|authenticated|UPDATE
+grant|column|messages.read_at|authenticated|UPDATE
+grant|function|private.are_friends(p_a uuid, p_b uuid)|authenticated|EXECUTE
+grant|function|private.is_lobby_host(p_lobby uuid, p_user uuid)|authenticated|EXECUTE
+grant|function|private.is_lobby_member(p_lobby uuid, p_user uuid)|authenticated|EXECUTE
+grant|function|public.challenge_period_start(key text)|PUBLIC|EXECUTE
+grant|function|public.challenge_period_start(key text)|anon|EXECUTE
+grant|function|public.challenge_period_start(key text)|authenticated|EXECUTE
+grant|function|public.challenge_period_start(key text)|service_role|EXECUTE
+grant|function|public.challenge_progress_guard()|PUBLIC|EXECUTE
+grant|function|public.challenge_progress_guard()|anon|EXECUTE
+grant|function|public.challenge_progress_guard()|authenticated|EXECUTE
+grant|function|public.challenge_progress_guard()|service_role|EXECUTE
+grant|function|public.close_versus(versus_id uuid)|authenticated|EXECUTE
+grant|function|public.close_versus(versus_id uuid)|service_role|EXECUTE
+grant|function|public.increment_theme_downloads(theme_id uuid)|authenticated|EXECUTE
+grant|function|public.increment_theme_downloads(theme_id uuid)|service_role|EXECUTE
+grant|function|public.playtime_games_keep_notes_private()|PUBLIC|EXECUTE
+grant|function|public.playtime_games_keep_notes_private()|anon|EXECUTE
+grant|function|public.playtime_games_keep_notes_private()|authenticated|EXECUTE
+grant|function|public.playtime_games_keep_notes_private()|service_role|EXECUTE
+grant|function|public.set_updated_at()|PUBLIC|EXECUTE
+grant|function|public.set_updated_at()|anon|EXECUTE
+grant|function|public.set_updated_at()|authenticated|EXECUTE
+grant|function|public.set_updated_at()|service_role|EXECUTE
+grant|function|public.update_updated_at()|PUBLIC|EXECUTE
+grant|function|public.update_updated_at()|anon|EXECUTE
+grant|function|public.update_updated_at()|authenticated|EXECUTE
+grant|function|public.update_updated_at()|service_role|EXECUTE
+grant|function|public.versus_guard()|PUBLIC|EXECUTE
+grant|function|public.versus_guard()|anon|EXECUTE
+grant|function|public.versus_guard()|authenticated|EXECUTE
+grant|function|public.versus_guard()|service_role|EXECUTE
+grant|schema|private|authenticated|USAGE
+grant|schema|public|PUBLIC|USAGE
+grant|schema|public|anon|USAGE
+grant|schema|public|authenticated|USAGE
+grant|schema|public|service_role|USAGE
+grant|table|activity_feed|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|activity_feed|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|activity_feed|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|announcements|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|announcements|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|announcements|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|challenge_participants|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|challenge_participants|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|challenge_participants|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|challenge_progress|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|challenge_progress|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|challenge_progress|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|community_themes|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|community_themes|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|community_themes|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|friendships|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE
+grant|table|friendships|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE
+grant|table|friendships|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|game_guides|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|game_guides|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|game_guides|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|game_reviews|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|game_reviews|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|game_reviews|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|guide_votes|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|guide_votes|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|guide_votes|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|lobbies|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|lobbies|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|lobbies|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|lobby_members|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE
+grant|table|lobby_members|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE
+grant|table|lobby_members|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|lobby_messages|authenticated|INSERT,SELECT
+grant|table|lobby_messages|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|messages|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE
+grant|table|messages|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE
+grant|table|messages|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_emulators|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_emulators|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_emulators|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_games|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_games|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_games|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_notes|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|playtime_notes|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|presence|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|presence|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|presence|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|profile_showcase|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|profile_showcase|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|profile_showcase|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|profiles|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|profiles|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|profiles|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|shared_collections|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|shared_collections|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|shared_collections|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|shared_savestates|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|shared_savestates|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|shared_savestates|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|user_achievements|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|user_achievements|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|user_achievements|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|versus_challenges|anon|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|versus_challenges|authenticated|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+grant|table|versus_challenges|service_role|DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+index|activity_feed|activity_feed_pkey|3f6572f6f81fe7bf76c6f1e10bb2536b
+index|activity_feed|idx_activity_feed_created|05823f06319183020b32625566913e18
+index|activity_feed|idx_activity_feed_user|2d5df720cc240181fa5a943b9ca5d291
+index|announcements|announcements_pkey|f84345fe66250e0b2b56154802c82757
+index|challenge_participants|challenge_participants_pkey|56e11ea67c614a58ab704851c6f6fc25
+index|challenge_participants|challenge_participants_user_id_challenge_id_key|dc281fa2202a38812bf5fe75c78eb69e
+index|challenge_participants|idx_challenge_participants_challenge|fdd0ec4139d792644c4e7e7de78dab50
+index|challenge_participants|idx_challenge_participants_user|1dccf1a23eacfbb0031197394d99ecb6
+index|challenge_progress|challenge_progress_period|0bebae540dcbc302883f52946a488ec8
+index|challenge_progress|challenge_progress_pkey|3407871f7e26c81dceb964fb21850ae9
+index|community_themes|community_themes_pkey|914fe3167ea2fc2c8ed46afe297ab5bb
+index|community_themes|idx_community_themes_downloads|984727dcae343aac84b223a3d57631d1
+index|community_themes|idx_community_themes_user|10a2a0bad9774f16933a47d1b695cca3
+index|friendships|friendships_pkey|c4433ee34b97c88d3402eae2a8c8eec2
+index|friendships|friendships_requester_id_addressee_id_key|2de9e2a73ac808752be9af5a9c028e35
+index|friendships|idx_friendships_addressee|5aa071a577f8b8def5158948c4e682f5
+index|friendships|idx_friendships_requester|78b9e46f8c12d2512032760229a4bb2c
+index|game_guides|game_guides_pkey|6cc474df2bfb4278c14c5b991ce6fe91
+index|game_guides|idx_game_guides_game|235a354969a28f44b4323679e53fd511
+index|game_guides|idx_game_guides_section|eb23963f1a78dda32f1d0b9505277379
+index|game_reviews|game_reviews_pkey|01d4e1cffab93107efd3d1bb26095595
+index|game_reviews|game_reviews_user_id_game_name_game_console_key|5792b8e3c3f269b30900f7e9ca567299
+index|guide_votes|guide_votes_pkey|06545fd82fcc33ee9413302886052eec
+index|guide_votes|guide_votes_user_id_guide_id_key|9389f302a7f9bce5d7107e86a68b1d3d
+index|guide_votes|idx_guide_votes_guide|5e3880abf280ceeea272c4c1c593de6b
+index|lobbies|idx_lobbies_host|ee72a9803774a22c343c8d03d5857c09
+index|lobbies|idx_lobbies_status|5aef20c6bc4a5d5fa4617aaed1631a15
+index|lobbies|lobbies_pkey|3cb48916b56a12ab95e4f8910a2a4604
+index|lobby_members|idx_lobby_members_lobby|57b6a95868578c01373aaeb9d0dc214f
+index|lobby_members|idx_lobby_members_user|ec86225b7788e09460c3b05531ca8869
+index|lobby_members|lobby_members_lobby_id_user_id_key|3f5e06ad20a98afa8c26dc41fbb2bd7e
+index|lobby_members|lobby_members_pkey|6f7007d0cfa99d42418474662607ce1c
+index|lobby_messages|idx_lobby_messages_lobby|14c16dc7edf120564f15e2919134c3fd
+index|lobby_messages|idx_lobby_messages_user|4ba7844a841625c96398201c84734bcc
+index|lobby_messages|lobby_messages_pkey|2e061ddbdae7e307f89b4eca734b9227
+index|messages|idx_messages_conversation|556ea1b9ce5008429763373ee4852bc7
+index|messages|idx_messages_receiver_unread|4534acb6637e3cfd4f826e78f02de79b
+index|messages|messages_pkey|36279f31c7c3d6b21ad4bc6add9dac0a
+index|playtime_emulators|playtime_emulators_pkey|fd2b31c5c0756bb18d0e4aae9b585806
+index|playtime_emulators|playtime_emulators_user_idx|3cf02e77ab2d35f59ae22e7f5a73b72d
+index|playtime_games|playtime_games_pkey|39e8c9245c829360421f8738a18d5e46
+index|playtime_games|playtime_games_public_seconds_idx|25ad1d106b324ef444e33577364bda22
+index|playtime_games|playtime_games_user_idx|7c5d23938e55bfd902adbdef677e72df
+index|playtime_notes|playtime_notes_pkey|10c0dd75e54839a97ffd3de61a81383b
+index|presence|presence_pkey|f233fce4ff74636d23addcf9297654a7
+index|profile_showcase|profile_showcase_pkey|78e7a1e1422c3001da4b8e3c83c6bae6
+index|profiles|profiles_pkey|b7142bbffc23de763c1bd9f00489ec05
+index|profiles|profiles_username_key|4196af0166614478ffa3cec19a3671a1
+index|shared_collections|shared_collections_pkey|8dcbea0775082d9dcbe0cba90e9f4093
+index|shared_savestates|idx_shared_savestates_recipient|9804733b7c7d65dedbaf06a5400bd5e7
+index|shared_savestates|shared_savestates_pkey|523154ed9aa6f49d5a98f82acf05d524
+index|shared_savestates|shared_savestates_storage_path_key|b2ac8ec1ca1681785a6fac0429897a2f
+index|user_achievements|idx_user_achievements_achievement|211a6a47cbfabc80c9be92693f94f761
+index|user_achievements|idx_user_achievements_user|095f8cd994e0e0d64d57701a582f103e
+index|user_achievements|user_achievements_pkey|c61545b03328b53b8d65358d01c3b8e0
+index|versus_challenges|idx_versus_challenger|3e41383426fae4e6bbb1d3daf5da01fd
+index|versus_challenges|idx_versus_opponent|a16b83fe597ac41775e7fd72058845d9
+index|versus_challenges|idx_versus_status|c3a2be8c6f33769a55cab8fd0cf9ce99
+index|versus_challenges|versus_challenges_pkey|35a9c1086782365d7d03264080ceb4b1
+policy|public.activity_feed|Authenticated can view activity|SELECT|PERMISSIVE|public|3640893509ce3ca8a6325ce0faa43b24
+policy|public.activity_feed|Users can delete own activity|DELETE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.activity_feed|Users can insert own activity|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.announcements|Authenticated read announcements|SELECT|PERMISSIVE|public|4ea26190cca68d42a0410ec2ed429c3f
+policy|public.challenge_participants|Participants are public|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.challenge_participants|Users join challenges|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.challenge_participants|Users leave challenges|DELETE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.challenge_participants|Users update own progress|UPDATE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.challenge_progress|Progress visible to self and friends|SELECT|PERMISSIVE|authenticated|771eccab54f54019e5d0a0accd3da1b6
+policy|public.challenge_progress|Users insert own progress|INSERT|PERMISSIVE|authenticated|dc36522ed8e5df28340be80c87429987
+policy|public.challenge_progress|Users update own progress|UPDATE|PERMISSIVE|authenticated|b0971f9e7efe90cbd6e41a67df957aaf
+policy|public.community_themes|Themes are public|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.community_themes|Users create themes|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.community_themes|Users delete own themes|DELETE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.friendships|Addressee answers a friend request|UPDATE|PERMISSIVE|authenticated|aa8b475d62f3ac61941916ef044eb96e
+policy|public.friendships|Users can delete own friendships|DELETE|PERMISSIVE|public|349ae5fdfcc5a077e77ede78213573de
+policy|public.friendships|Users can send friend requests|INSERT|PERMISSIVE|public|f379d276c6740cc594fbc2d30844a31d
+policy|public.friendships|Users can view own friendships|SELECT|PERMISSIVE|public|349ae5fdfcc5a077e77ede78213573de
+policy|public.game_guides|Guides are public|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.game_guides|Users delete own guides|DELETE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.game_guides|Users edit own guides|UPDATE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.game_guides|Users write guides|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.game_reviews|Reviews are public|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.game_reviews|Users can delete own reviews|DELETE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.game_reviews|Users can insert own reviews|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.game_reviews|Users can update own reviews|UPDATE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.guide_votes|Users unvote|DELETE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.guide_votes|Users vote|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.guide_votes|Votes are public|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.lobbies|Host and members view the lobby|SELECT|PERMISSIVE|authenticated|ca315921997bcbdba7cab5fa48e87d56
+policy|public.lobbies|Host deletes the lobby|DELETE|PERMISSIVE|authenticated|b6d7ccfd1d398aca7e7ba35f76d230f3
+policy|public.lobbies|Host updates the lobby|UPDATE|PERMISSIVE|authenticated|1126fd03572220f3c5c1f0cd5c7a3cc3
+policy|public.lobbies|Users create their own lobby|INSERT|PERMISSIVE|authenticated|9f25ab0ba65f56a94c55b1769cc46881
+policy|public.lobby_members|Host adds itself or invites a friend|INSERT|PERMISSIVE|authenticated|80d900daef9719af96bb79b4717ad648
+policy|public.lobby_members|Lobby people view its members|SELECT|PERMISSIVE|authenticated|e3fc47fd33cff9f4022fcc9c30347924
+policy|public.lobby_members|Members leave, host removes members|DELETE|PERMISSIVE|authenticated|40e00f45f0e11880de616d0ea9f9ea34
+policy|public.lobby_members|Members update their own row|UPDATE|PERMISSIVE|authenticated|9bdbd7d5a74e4aac0930cec86eafae1f
+policy|public.lobby_messages|Lobby people read its chat|SELECT|PERMISSIVE|authenticated|412efd0fe235cd5366daf8cdd09af8e3
+policy|public.lobby_messages|Lobby people write in its chat|INSERT|PERMISSIVE|authenticated|f886ab5b9806427882903eb384bb6fa0
+policy|public.messages|Users can mark messages as read|UPDATE|PERMISSIVE|public|6177109d5621083a0ad2c392ecbeb7bd
+policy|public.messages|Users can send messages to friends only|INSERT|PERMISSIVE|public|24328d09b3545a3f58aacf780bd62e99
+policy|public.messages|Users can view own messages|SELECT|PERMISSIVE|public|8c7dc4c96ae353c1bab6882942721347
+policy|public.playtime_emulators|playtime_emulators_owner_rw|ALL|PERMISSIVE|public|69e35c1014cf3ac1076e3d6fc0d44e96
+policy|public.playtime_emulators|playtime_emulators_public_read|SELECT|PERMISSIVE|public|2008382206c50c50707c201f85f6e67b
+policy|public.playtime_games|playtime_games_owner_rw|ALL|PERMISSIVE|public|69e35c1014cf3ac1076e3d6fc0d44e96
+policy|public.playtime_games|playtime_games_public_read|SELECT|PERMISSIVE|public|2f0a02580fc85625b331454d53c92a9d
+policy|public.playtime_notes|Owner manages own notes|ALL|PERMISSIVE|authenticated|9bdbd7d5a74e4aac0930cec86eafae1f
+policy|public.presence|Presence visible by authenticated users|SELECT|PERMISSIVE|public|815c63762a392ab183746377d0cd1045
+policy|public.presence|Users can update own presence|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.presence|Users can upsert own presence|UPDATE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.profile_showcase|showcase_delete|DELETE|PERMISSIVE|authenticated|fcf0c1b3b6e50dde76def17b41b389f4
+policy|public.profile_showcase|showcase_insert|INSERT|PERMISSIVE|authenticated|147ac0cafa2b5df346bada3b1d43ab0d
+policy|public.profile_showcase|showcase_read|SELECT|PERMISSIVE|anon,authenticated|c9382767887bbf8f1199bec9f890fdb3
+policy|public.profile_showcase|showcase_update|UPDATE|PERMISSIVE|authenticated|33785309df6bcd6fb1a05b8fa941b9c1
+policy|public.profiles|Profiles are viewable by everyone|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.profiles|profiles_owner_insert|INSERT|PERMISSIVE|public|f915ceca8c98dcab890b5a564a844f9d
+policy|public.profiles|profiles_owner_update|UPDATE|PERMISSIVE|public|0d7daa77458a352a06e49fdc06020f1f
+policy|public.shared_collections|Anyone can read|SELECT|PERMISSIVE|public|8fc83448cc1729047ef68f79e32e6460
+policy|public.shared_collections|Users can insert own|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.shared_savestates|Sender and recipient can view shared states|SELECT|PERMISSIVE|public|7d7b49afc4c419e39ccde24ea54f2018
+policy|public.shared_savestates|Sender or recipient can delete shared states|DELETE|PERMISSIVE|public|7d7b49afc4c419e39ccde24ea54f2018
+policy|public.shared_savestates|Users share states with accepted friends|INSERT|PERMISSIVE|public|82100caad9b033fd0401dfda5f9e44a2
+policy|public.user_achievements|Authenticated can read achievements|SELECT|PERMISSIVE|public|c9823703c03d3c2e8afffbf2bc85e54c
+policy|public.user_achievements|Users can insert their own|INSERT|PERMISSIVE|public|935b32e69004851f6f87cea93a5c1b56
+policy|public.user_achievements|Users can update their own|UPDATE|PERMISSIVE|public|4d695bb5a5fa637762585dc18e502d91
+policy|public.versus_challenges|Challenger deletes versus|DELETE|PERMISSIVE|public|474af617919fcebff908eada3b18370b
+policy|public.versus_challenges|Participants update versus|UPDATE|PERMISSIVE|public|21cebdeb679264c9136cf45b9e4e3840
+policy|public.versus_challenges|Users create versus with friends only|INSERT|PERMISSIVE|public|b9ade435927db0210f3388dea332d664
+policy|public.versus_challenges|Versus visible by participants|SELECT|PERMISSIVE|public|21cebdeb679264c9136cf45b9e4e3840
+policy|storage.objects|Anyone can view chat images|SELECT|PERMISSIVE|public|26d6ad6aad8761bdc2860b633d17a201
+policy|storage.objects|Avatar Public Access|SELECT|PERMISSIVE|public|18ddae9258d03017341ea29f9833c1b2
+policy|storage.objects|Avatar User Update|UPDATE|PERMISSIVE|public|46dd8c4a976b8dd8e03532bdda9795e4
+policy|storage.objects|Avatar User Upload|INSERT|PERMISSIVE|public|8f432fd8a0388f1d83b01068ddfbe460
+policy|storage.objects|Sender and recipient delete shared save states|DELETE|PERMISSIVE|public|c8e20ee69b7ffa06666314c883a3b532
+policy|storage.objects|Sender and recipient read shared save states|SELECT|PERMISSIVE|public|c8e20ee69b7ffa06666314c883a3b532
+policy|storage.objects|Users can delete own chat images|DELETE|PERMISSIVE|public|9d03d6a59d661df6a7d6fc92491d0c86
+policy|storage.objects|Users can upload chat images|INSERT|PERMISSIVE|public|9c1ba09157b20cde72007c22ca74aa95
+policy|storage.objects|Users upload save states to own folder|INSERT|PERMISSIVE|public|06f9e18138130b097ad446db9b035d9a
+realtime|public.activity_feed
+realtime|public.friendships
+realtime|public.lobbies
+realtime|public.lobby_members
+realtime|public.lobby_messages
+realtime|public.messages
+realtime|public.presence
+realtime|public.profiles
+rls|activity_feed|true|false
+rls|announcements|true|false
+rls|challenge_participants|true|false
+rls|challenge_progress|true|false
+rls|community_themes|true|false
+rls|friendships|true|false
+rls|game_guides|true|false
+rls|game_reviews|true|false
+rls|guide_votes|true|false
+rls|lobbies|true|false
+rls|lobby_members|true|false
+rls|lobby_messages|true|false
+rls|messages|true|false
+rls|playtime_emulators|true|false
+rls|playtime_games|true|false
+rls|playtime_notes|true|false
+rls|presence|true|false
+rls|profile_showcase|true|false
+rls|profiles|true|false
+rls|shared_collections|true|false
+rls|shared_savestates|true|false
+rls|user_achievements|true|false
+rls|versus_challenges|true|false
+table|activity_feed
+table|announcements
+table|challenge_participants
+table|challenge_progress
+table|community_themes
+table|friendships
+table|game_guides
+table|game_reviews
+table|guide_votes
+table|lobbies
+table|lobby_members
+table|lobby_messages
+table|messages
+table|playtime_emulators
+table|playtime_games
+table|playtime_notes
+table|presence
+table|profile_showcase
+table|profiles
+table|shared_collections
+table|shared_savestates
+table|user_achievements
+table|versus_challenges
+trigger|challenge_progress|challenge_progress_guard|44afe0dd1d73533200734b142b8054a8
+trigger|friendships|friendships_updated_at|473708a8603e86dc77335502380a5720
+trigger|playtime_emulators|playtime_emulators_touch|4a566d8e0f85d2eff42cb6feb485cfe4
+trigger|playtime_games|playtime_games_keep_notes_private|9b98d67504fc7f77083460cade1c3046
+trigger|playtime_games|playtime_games_touch|59d4177b3eb745e143515c0dfd50194e
+trigger|presence|presence_updated_at|227066ee21ee2fbee5618c31802b1a44
+trigger|versus_challenges|versus_guard|76459569aaf0aefafeb0a4c14b67b6a1
+view|achievement_rarity|security_invoker=true|c1fca7838319f71d2b1a68fc985b9d3b
+view|playtime_leaderboard|security_invoker=true|f74a324598f95132f8be09fbc1f80ed2

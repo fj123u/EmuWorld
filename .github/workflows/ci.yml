@@ -84,3 +84,13 @@ jobs:
 
       - name: Rust tests on Linux
         run: cargo test --manifest-path src-tauri/Cargo.toml
+
+  database:
+    # Rebuilds the Supabase schema from supabase/migrations/ in a throwaway
+    # Postgres and checks it is the live project's (supabase/README.md).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Migrations rebuild the live schema
+        run: bash supabase/test/verify.sh

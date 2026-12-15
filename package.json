@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "test:all": "tsc --noEmit && vitest run && cargo test --manifest-path src-tauri/Cargo.toml"
+    "test:all": "tsc --noEmit && vitest run && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:db": "bash supabase/test/verify.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.101.0",
