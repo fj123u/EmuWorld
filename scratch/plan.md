@@ -35,7 +35,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 
 ### 👥 Social & profil
 
-- [~] **Refonte complète des défis** *(étapes 1 à 3 + récompenses en local faites le 22/11 : journal des sessions `sessions.rs`, moteur `src/challenges.ts`, page `ChallengesPage.tsx`, carte de l'Accueil ; classement entre amis (étape 4) et versus (étape 6) codés le 22/11, prêts dès que `scratch/supabase_challenges_v2.sql` est appliqué)*
+- [~] **Refonte complète des défis** *(étapes 1 à 3 + récompenses en local faites le 22/11 : journal des sessions `sessions.rs`, moteur `src/challenges.ts`, page `ChallengesPage.tsx`, carte de l'Accueil ; classement entre amis (étape 4) et versus (étape 6) codés le 22/11, prêts dès que `supabase/archive/supabase_challenges_v2.sql` est appliqué)*
 - [ ] **Système de parrainage** *(quick win)* — code d'invitation, badges quand un ami s'inscrit
 - [ ] **Galerie de screenshots améliorée** *(moyen)* — filtres, partage Discord/amis, comparaison, slideshow
 - [ ] **Trading cards** *(moyen)* — cartes à collectionner par jeu/succès, échangeables entre amis
@@ -52,7 +52,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 
 ### 🔧 Technique
 
-- [ ] **Versionner le schéma Supabase** *(P2)* — convertir les scripts SQL manuels de `scratch/` en migrations ordonnées et rejouables, tester les politiques RLS et les contraintes de chaque table avant déploiement
+- [~] **Versionner le schéma Supabase** *(P2)* — photo de la base en migration de départ (`supabase/migrations/`), vérifiée dans un Postgres jetable et en CI, anciens scripts dans `supabase/archive/` (15/12) ; reste à tester les règles d’accès table par table
 - [ ] **Découper les deux monolithes** *(P2)* — `src/App.tsx` et `src-tauri/src/lib.rs` : extraire progressivement les domaines (bibliothèque, social, synchronisation, commandes Tauri) sans changer le comportement
 - [ ] **Plugin system** *(très gros)* — API d'extensions (nouveaux émulateurs, sources de covers, intégrations)
 
@@ -62,7 +62,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 
 **Bibliothèque** — vue grille/liste, tri et filtres, collections, smart playlists, notes et étoiles par jeu, détection auto des ROMs, ROM health check, covers (cascade de sources), fond dynamique, animation de lancement, thèmes + couleur d'accent, thème par console, mode Big Picture.
 
-**Jeu** — overlay Shift+Tab (succès, chat, notes), screenshots, récap de session, speedrun timer, gestion des save states (partage : `scratch/supabase_savestates_sharing.sql`), rewind RetroArch, mise à jour auto des émulateurs, guides intégrés.
+**Jeu** — overlay Shift+Tab (succès, chat, notes), screenshots, récap de session, speedrun timer, gestion des save states (partage : `supabase/archive/supabase_savestates_sharing.sql`), rewind RetroArch, mise à jour auto des émulateurs, guides intégrés.
 
 **Succès & stats** — succès internes avec animation de déblocage, RetroAchievements par jeu, statistiques détaillées, Wrap mensuel, classement.
 

@@ -1,5 +1,5 @@
 // Per-game notes in the cloud live in `playtime_notes`, readable only by
-// their owner (scratch/supabase_playtime_notes_private.sql). They used to be
+// their owner (supabase/archive/supabase_playtime_notes_private.sql). They used to be
 // a column of `playtime_games`, which public profiles expose to everyone.
 import { supabase } from "./supabase";
 

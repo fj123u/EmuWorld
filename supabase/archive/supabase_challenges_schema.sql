@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS challenge_participants (
   UNIQUE (user_id, challenge_id)
 );
 
-CREATE INDEX idx_challenge_participants_challenge ON challenge_participants(challenge_id);
-CREATE INDEX idx_challenge_participants_user ON challenge_participants(user_id);
+CREATE INDEX IF NOT EXISTS idx_challenge_participants_challenge ON challenge_participants(challenge_id);
+CREATE INDEX IF NOT EXISTS idx_challenge_participants_user ON challenge_participants(user_id);
 
 -- RLS
 ALTER TABLE challenge_participants ENABLE ROW LEVEL SECURITY;

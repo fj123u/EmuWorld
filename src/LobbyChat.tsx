@@ -1,6 +1,6 @@
 // Chat of the lobby the player is in, shown in the lobby panel: history,
 // new messages live (Supabase Realtime), and a field to write. Server side:
-// lobbyApi.ts (supabaseLobbyChat) and scratch/supabase_lobby_chat.sql.
+// lobbyApi.ts (supabaseLobbyChat) and supabase/archive/supabase_lobby_chat.sql.
 import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { addLobbyMessage, cleanLobbyMessage, LOBBY_MESSAGE_MAX, type LobbyChatApi, type LobbyMessage } from "./lobbyApi";

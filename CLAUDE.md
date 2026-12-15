@@ -26,6 +26,7 @@ npm run test:all     # tsc + frontend tests (Vitest) + Rust tests
 npm test             # frontend only (src/**/*.test.ts[x])
 npm run test:watch   # frontend, re-run on save
 npm run test:rust    # cargo test
+npm run test:db      # rebuilds the Supabase schema in Docker and compares it to the live one (CI job "database")
 
 # Clean build caches (cargo + vite)
 npm run clean
@@ -66,10 +67,14 @@ EmuWorld/
 │   └── auth-callback.html        # Callback OAuth Google/Discord → ferme l'onglet
 ├── .github/workflows/
 │   └── release.yml               # CI: build Windows NSIS + sign + upload GitHub Release sur tag v*
-├── scratch/                      # Notes de dev, SQL schemas Supabase, plans
+├── supabase/                     # Structure de la base Supabase (voir supabase/README.md)
+│   ├── migrations/               # Migrations ordonnées ; 20261214224703_baseline.sql = photo de la base au 15/12/2026
+│   ├── test/                     # verify.sh (Postgres jetable dans Docker) + empreintes de la vraie base
+│   ├── tools/                    # extract_baseline.sql (requêtes en lecture seule qui ont produit la photo)
+│   └── archive/                  # Anciens scripts SQL appliqués à la main (historique, ne plus rejouer)
+├── scratch/                      # Notes de dev, plans
 │   ├── plan.md                   # Roadmap features (checklist)
 │   ├── release_guide.md          # Guide pour créer une release
-│   ├── supabase_*.sql            # Schemas SQL pour les tables Supabase
 │   └── ...
 ├── EmuWorld.bat                  # Script batch qui lance `npm run tauri dev`
 ├── index.html                    # HTML racine Vite (monte /src/main.tsx)
@@ -126,6 +131,7 @@ GitHub Actions workflow (`.github/workflows/release.yml`) se déclenche sur les 
   - UI behaviour → `src/App.test.tsx` (Vitest + Testing Library). The fake backend is `src/test/tauriMock.ts`: when you add or change a `#[tauri::command]` used by the UI, add its handler there **with the exact Rust return shape** (a `Vec` → `[]`, never `null`). Drive backend events with `emit()` from `@tauri-apps/api/event`.
   - New i18n keys are checked automatically by `src/i18n/i18n.test.ts` (same keys in FR/EN, same `{placeholders}`, every literal `t("…")` key exists).
   - Never weaken or delete an existing test to make a change pass — fix the code, or explain why the old behaviour was wrong.
+- **Supabase** : every change to the database schema is a new file `supabase/migrations/<YYYYMMDDHHMMSS>_<name>.sql`, applied to the project under the same name (`apply_migration`), never a script in `scratch/`. Then re-take `supabase/test/live-hashes.txt` from the live project and run `bash supabase/test/verify.sh --write` (see `supabase/README.md`).
 - **Changelog** : every user-visible feature or fix adds a line (emoji + short French sentence, like the existing ones) to the newest entry of `src/changelog.ts`, shown in the app's Changelogs page. If the newest entry is already released (its version = the last git tag), open a new entry for the next version. `src/changelog.test.ts` fails when the version in `tauri.conf.json` has no entry.
 
 ## Workflow After Each Feature/Fix

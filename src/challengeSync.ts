@@ -2,7 +2,7 @@
 // the common challenges' progress sent to Supabase for the friends ranking,
 // and versus computed with the same engine as the challenges.
 //
-// Tables: scratch/supabase_challenges_v2.sql. Until it is applied, every call
+// Tables: supabase/archive/supabase_challenges_v2.sql. Until it is applied, every call
 // here sees "table / column missing" and turns the feature off quietly: the
 // local challenges keep working.
 import { progress, type Challenge, type Kind, type Library, type Period, type Session } from "./challenges";

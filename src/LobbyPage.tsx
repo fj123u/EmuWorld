@@ -1,7 +1,7 @@
 // v3 "Lobbies" page (mockup "Multijoueur", first tab of Social): the
 // player's lobby and the invitations on the left, the open lobby on the
 // right (LobbyPanel in its page variant, passed as `panel`). Lobbies are
-// private (scratch/supabase_lobbies_rls_v2.sql): a player only sees the
+// private (supabase/archive/supabase_lobbies_rls_v2.sql): a player only sees the
 // lobby they are in and the ones they are invited to.
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { consoleHue } from "./consoleTheme";

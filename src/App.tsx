@@ -235,7 +235,7 @@ interface MonthlyStats {
   longest_session: number;
 }
 
-// Columns added by scratch/supabase_playtime_monthly_migration.sql. Until the
+// Columns added by supabase/archive/supabase_playtime_monthly_migration.sql. Until the
 // migration has run, PostgREST rejects them (PGRST204): we then retry without
 // them so the rest of the playtime still syncs.
 const PLAYTIME_MONTHLY_COLUMNS = ["monthly", "active_days", "longest_session"] as const;
@@ -268,7 +268,7 @@ async function upsertPlaytimeGames(rows: ReturnType<typeof playtimeGameRow>[]) {
   const { error } = await supabase.from("playtime_games").upsert(rows, { onConflict: "user_id,console,name" });
   const missingColumn = error && (error.code === "PGRST204" || PLAYTIME_MONTHLY_COLUMNS.some((c) => error.message?.includes(`'${c}'`)));
   if (!missingColumn) return error;
-  console.warn("[EmuWorld] playtime_games has no monthly columns yet — run scratch/supabase_playtime_monthly_migration.sql. Syncing without them.");
+  console.warn("[EmuWorld] playtime_games has no monthly columns yet — run supabase/archive/supabase_playtime_monthly_migration.sql. Syncing without them.");
   const legacyRows = rows.map(({ monthly: _m, active_days: _d, longest_session: _l, ...rest }) => rest);
   const retry = await supabase.from("playtime_games").upsert(legacyRows, { onConflict: "user_id,console,name" });
   return retry.error;
@@ -4100,7 +4100,7 @@ export default function App() {
   }, [challengeItems]);
 
   // Common challenges with friends: my progress goes to challenge_progress,
-  // the ranking reads my friends' (scratch/supabase_challenges_v2.sql).
+  // the ranking reads my friends' (supabase/archive/supabase_challenges_v2.sql).
   const [challengeCloud, setChallengeCloud] = useState<"on" | "missing">("on");
   const lastPushedRef = useRef("");
   useEffect(() => {
@@ -4284,7 +4284,7 @@ export default function App() {
   }, [user?.id, t]);
 
   // My score in each running versus comes from my session journal; a versus
-  // whose time is up is closed (close_versus, scratch/supabase_challenges_v2.sql).
+  // whose time is up is closed (close_versus, supabase/archive/supabase_challenges_v2.sql).
   useEffect(() => {
     if (!user?.id || versusChallenges.length === 0) return;
     const lib = { games: roms.map((r) => ({ name: r.name, console: r.console })), playtime: playtime.games };

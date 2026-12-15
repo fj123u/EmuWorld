@@ -1,5 +1,5 @@
 // Supabase calls of the lobby that depend on its access rules
-// (scratch/supabase_lobbies_rls_v2.sql): only the host adds members (itself,
+// (supabase/archive/supabase_lobbies_rls_v2.sql): only the host adds members (itself,
 // or friends as invitations), members only change their own `is_ready`.
 import { supabase } from "./supabase";
 
@@ -29,7 +29,7 @@ export async function acceptLobbyInvite<L>(lobbyId: string, userId: string, db: 
   return lobby as L;
 }
 
-// ─── Lobby chat (scratch/supabase_lobby_chat.sql) ───
+// ─── Lobby chat (supabase/archive/supabase_lobby_chat.sql) ───
 // Only the host and the members of a lobby read and write its messages;
 // they are deleted with the lobby.
 

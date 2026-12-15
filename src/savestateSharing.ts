@@ -1,7 +1,7 @@
 // Sharing RetroArch save states with friends through Supabase: the file goes
 // to the private `savestates` bucket (<sender id>/<uuid>.state) and a row in
 // `shared_savestates` tells the friend about it. Schema and access rules:
-// scratch/supabase_savestates_sharing.sql.
+// supabase/archive/supabase_savestates_sharing.sql.
 import { invoke } from "@tauri-apps/api/core";
 import { supabase } from "./supabase";
 import type { SaveState } from "./SaveStatesModal";

@@ -39,8 +39,8 @@ describe("accepting a lobby invitation", () => {
   });
 });
 
-describe("lobby access rules (scratch/supabase_lobbies_rls_v2.sql)", () => {
-  const sql = readFileSync(join(__dirname, "..", "scratch", "supabase_lobbies_rls_v2.sql"), "utf8");
+describe("lobby access rules (supabase/archive/supabase_lobbies_rls_v2.sql)", () => {
+  const sql = readFileSync(join(__dirname, "..", "supabase", "archive", "supabase_lobbies_rls_v2.sql"), "utf8");
   const policy = (name: string) => {
     const start = sql.indexOf(`CREATE POLICY "${name}"`);
     expect(start, `policy "${name}"`).toBeGreaterThanOrEqual(0);
@@ -106,7 +106,7 @@ describe("lobby chat messages", () => {
   });
 
   it("keeps the database rules of the chat in the repository", () => {
-    const sql = readFileSync(join(__dirname, "..", "scratch", "supabase_lobby_chat.sql"), "utf8");
+    const sql = readFileSync(join(__dirname, "..", "supabase", "archive", "supabase_lobby_chat.sql"), "utf8");
     expect(sql).toMatch(/ENABLE ROW LEVEL SECURITY/);
     expect(sql).toMatch(/BETWEEN 1 AND 500/);
     expect(sql).toMatch(/REVOKE ALL ON public\.lobby_messages FROM anon, authenticated/);

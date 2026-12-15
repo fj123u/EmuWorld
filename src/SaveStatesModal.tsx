@@ -83,7 +83,7 @@ export function SaveStatesModal({ rom, t, locale, userId, friends, onClose, onRe
       const all = await listReceivedStates(userId);
       setReceived(all.filter((s) => isForGame(s, { console: rom.console, name: rom.name })));
     } catch (e) {
-      // Table not created yet (scratch/supabase_savestates_sharing.sql) or offline:
+      // Table not created yet (supabase/archive/supabase_savestates_sharing.sql) or offline:
       // the local manager keeps working without the friends part.
       console.warn("[EmuWorld] shared save states unavailable:", e);
       setReceived([]);
