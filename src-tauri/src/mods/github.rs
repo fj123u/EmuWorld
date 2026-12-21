@@ -36,6 +36,16 @@ fn build16(build_id: &str) -> String {
     build_id.chars().take(16).collect::<String>().to_uppercase()
 }
 
+/// Id de build venant de l'API : 16 à 64 chiffres hexadécimaux, rien d'autre
+/// (il entre tel quel dans un nom de fichier).
+pub fn check_build_id(id: &str) -> Result<(), String> {
+    if (16..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Ok(())
+    } else {
+        Err("build id invalide".to_string())
+    }
+}
+
 /// Chemin relatif dans le dossier du mod.
 pub fn target_path(build_id: &str, kind: &PatchKind) -> String {
     match kind {
@@ -56,7 +66,8 @@ fn valid_word(w: &str) -> bool {
 /// pas de section `{Master}`, chaque mot = 8 chiffres hexadécimaux.
 fn parse_sections(text: &str) -> Result<Vec<Section>, String> {
     let mut sections: Vec<(String, Vec<&str>)> = Vec::new();
-    for raw in text.lines() {
+    // Ryubing (.NET) ignore un BOM UTF-8 en tête de fichier.
+    for raw in text.strip_prefix('\u{feff}').unwrap_or(text).lines() {
         let line = raw.trim();
         if line.is_empty() {
             continue;
@@ -113,7 +124,10 @@ fn trim_zeros(s: &str) -> String {
 /// Le pchtxt cible-t-il ce build ? (`@nsobid-<id>`, majuscules, zéros finaux ignorés.)
 pub fn pchtxt_matches(text: &str, build_id: &str) -> bool {
     let want = trim_zeros(build_id);
-    text.lines().any(|l| {
+    if want.is_empty() {
+        return false;
+    }
+    text.strip_prefix('\u{feff}').unwrap_or(text).lines().any(|l| {
         l.trim()
             .strip_prefix("@nsobid-")
             .map(|id| trim_zeros(id.trim()) == want)
@@ -197,6 +211,29 @@ mod tests {
         let text = "@nsobid-646761F643AFEBB379EDD5E6A5151AF2CEF93DC1\n@enabled\n";
         assert!(pchtxt_matches(text, ID));
         assert!(!pchtxt_matches(text, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa00000000000000000000000000000000"));
+    }
+
+    #[test]
+    fn bom_is_accepted_like_ryubing() {
+        let cheat = "\u{feff}[A]\n04000000 01234567 00000001\n";
+        assert_eq!(section_names(cheat).unwrap(), vec!["A".to_string()]);
+        let pch = "\u{feff}@nsobid-646761F643AFEBB379EDD5E6A5151AF2CEF93DC1\n";
+        assert!(pchtxt_matches(pch, ID));
+    }
+
+    #[test]
+    fn pchtxt_empty_wanted_id_never_matches() {
+        assert!(!pchtxt_matches("@nsobid-0000\n", "0000"));
+        assert!(!pchtxt_matches("@nsobid-\n", ""));
+    }
+
+    #[test]
+    fn check_build_id_rejects_bad_ids() {
+        assert!(check_build_id(ID).is_ok());
+        assert!(check_build_id("a71ec0b9ff4f54cb").is_ok());
+        for bad in ["", "a71ec0b9ff4f54c", &"a".repeat(65), "../x", "ABCDEF0123456789/..", "zzzzzzzzzzzzzzzz"] {
+            assert!(check_build_id(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
