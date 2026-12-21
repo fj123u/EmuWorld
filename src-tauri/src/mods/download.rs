@@ -32,11 +32,30 @@ pub fn redirect_allowed(origin: &Origin, url: &reqwest::Url) -> bool {
         Origin::Github => false,
         Origin::GameBanana => {
             url.scheme() == "https"
+                && url.port().is_none()
                 && url
                     .host_str()
                     .map(|h| h == "gamebanana.com" || h.ends_with(".gamebanana.com"))
                     .unwrap_or(false)
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RedirectDecision {
+    Follow,
+    Stop,
+    TooMany,
+}
+
+/// `followed` = redirections déjà suivies avant celle-ci ; 5 au plus sont suivies.
+fn redirect_decision(origin: &Origin, next: &reqwest::Url, followed: usize) -> RedirectDecision {
+    if !redirect_allowed(origin, next) {
+        RedirectDecision::Stop
+    } else if followed >= 5 {
+        RedirectDecision::TooMany
+    } else {
+        RedirectDecision::Follow
     }
 }
 
@@ -71,12 +90,12 @@ pub fn verify_file(path: &Path, size: u64, sha256: Option<&str>) -> Result<Strin
 
 fn build_client(origin: Origin) -> Result<reqwest::Client, String> {
     let policy = reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() >= 5 {
-            attempt.error("trop de redirections")
-        } else if redirect_allowed(&origin, attempt.url()) {
-            attempt.follow()
-        } else {
-            attempt.stop()
+        // `previous()` contient aussi l'URL de départ.
+        let followed = attempt.previous().len().saturating_sub(1);
+        match redirect_decision(&origin, attempt.url(), followed) {
+            RedirectDecision::Follow => attempt.follow(),
+            RedirectDecision::Stop => attempt.stop(),
+            RedirectDecision::TooMany => attempt.error("trop de redirections"),
         }
     });
     reqwest::Client::builder()
@@ -246,25 +265,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// Mini serveur HTTP : répond une fois avec `body` (en-tête Content-Length
-    /// facultatif), puis s'arrête.
-    fn serve_once(body: Vec<u8>, with_len: bool) -> String {
+    /// Mini serveur HTTP : lit la requête jusqu'à `\r\n\r\n`, répond une
+    /// fois avec `raw` (réponse brute complète), puis s'arrête.
+    fn serve_raw(raw: Vec<u8>) -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         std::thread::spawn(move || {
             if let Ok((mut s, _)) = listener.accept() {
-                let mut buf = [0u8; 2048];
-                let _ = s.read(&mut buf);
-                let head = if with_len {
-                    format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len())
-                } else {
-                    "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string()
-                };
-                let _ = s.write_all(head.as_bytes());
-                let _ = s.write_all(&body);
+                let t = Some(Duration::from_secs(5));
+                let _ = s.set_read_timeout(t);
+                let _ = s.set_write_timeout(t);
+                let mut req = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => req.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = s.write_all(&raw);
+                let _ = s.flush();
             }
         });
         format!("http://{addr}/f")
+    }
+
+    fn serve_once(body: Vec<u8>, with_len: bool) -> String {
+        let head = if with_len {
+            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len())
+        } else {
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string()
+        };
+        let mut raw = head.into_bytes();
+        raw.extend_from_slice(&body);
+        serve_raw(raw)
+    }
+
+    fn serve_redirect(location: &str) -> String {
+        serve_raw(
+            format!("HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .into_bytes(),
+        )
     }
 
     fn plain_client() -> reqwest::Client {
@@ -317,6 +358,46 @@ mod tests {
         let dest = d.join("m.zip");
         let r = fetch_verified("http://127.0.0.1:1/x", Origin::GameBanana, 3, None, &dest, &|_, _| {}).await;
         assert!(r.is_err());
+        assert!(!dest.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn redirect_hop_limit_is_five_followed_redirects() {
+        let gb = Origin::GameBanana;
+        let ok = u("https://files.gamebanana.com/x");
+        // `followed` = redirections déjà suivies avant celle-ci.
+        assert_eq!(redirect_decision(&gb, &ok, 0), RedirectDecision::Follow);
+        assert_eq!(redirect_decision(&gb, &ok, 4), RedirectDecision::Follow); // 5e
+        assert_eq!(redirect_decision(&gb, &ok, 5), RedirectDecision::TooMany); // 6e
+        assert_eq!(redirect_decision(&gb, &u("https://evil.io/x"), 0), RedirectDecision::Stop);
+        assert_eq!(redirect_decision(&Origin::Github, &ok, 0), RedirectDecision::Stop);
+    }
+
+    #[test]
+    fn gamebanana_redirect_rejects_custom_port() {
+        assert!(!redirect_allowed(&Origin::GameBanana, &u("https://gamebanana.com:8443/x")));
+        assert!(redirect_allowed(&Origin::GameBanana, &u("https://gamebanana.com:443/x")));
+    }
+
+    #[tokio::test]
+    async fn github_client_refuses_any_redirect_and_leaves_no_file() {
+        let d = temp_dir("gh302");
+        let dest = d.join("m.zip");
+        let url = serve_redirect("https://raw.githubusercontent.com/o/r/c/p");
+        let client = build_client(Origin::Github).unwrap();
+        assert!(fetch_with_client(&client, &url, 3, None, &dest, &|_, _| {}).await.is_err());
+        assert!(!dest.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[tokio::test]
+    async fn gamebanana_client_refuses_redirect_to_foreign_host() {
+        let d = temp_dir("gb302");
+        let dest = d.join("m.zip");
+        let url = serve_redirect("http://127.0.0.1:9/x");
+        let client = build_client(Origin::GameBanana).unwrap();
+        assert!(fetch_with_client(&client, &url, 3, None, &dest, &|_, _| {}).await.is_err());
         assert!(!dest.exists());
         let _ = std::fs::remove_dir_all(&d);
     }
