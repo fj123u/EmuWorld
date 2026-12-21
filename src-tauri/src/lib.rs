@@ -1065,7 +1065,7 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
 /// Where an archive entry may be written: under `dest`, never outside.
 /// Absolute names, drive letters (`C:`), `..` and empty names are refused
 /// (zip's `enclosed_name()` does the same for ZIP files).
-fn archive_entry_path(dest: &std::path::Path, name: &str) -> Option<PathBuf> {
+pub(crate) fn archive_entry_path(dest: &std::path::Path, name: &str) -> Option<PathBuf> {
     let mut out = dest.to_path_buf();
     let mut parts = 0;
     for part in name.split(['/', '\\']) {
