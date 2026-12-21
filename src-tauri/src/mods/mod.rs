@@ -2,3 +2,4 @@
 pub mod catalog;
 pub mod archive;
 pub mod layout;
+pub mod github;
