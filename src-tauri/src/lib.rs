@@ -425,6 +425,7 @@ mod sessions;
 mod logging;
 mod perf;
 mod fps_counter;
+mod mods;
 
 /// The cover-search trace is a debugging aid, not an archive: past this size it
 /// starts over (it had reached 12 MB on a real library).
