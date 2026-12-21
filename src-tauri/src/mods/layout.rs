@@ -96,7 +96,7 @@ pub fn find_mod_roots(extracted: &Path, title_id: &str) -> Result<Vec<ModRoot>, 
     let mut found = Vec::new();
     let mut other = false;
     walk(extracted, extracted, 0, &mut found, &mut other, title_id);
-    if found.is_empty() && other {
+    if other {
         push_log("WARN", "Mods : archive pour un autre jeu");
         return Err("archive pour un autre jeu".to_string());
     }
@@ -213,6 +213,15 @@ mod tests {
     fn other_title_is_refused() {
         let d = tmp("other");
         touch(&d, "atmosphere/contents/0100000000001234/romfs/x");
+        assert_eq!(find_mod_roots(&d, TID).unwrap_err(), "archive pour un autre jeu");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn mixed_titles_are_refused() {
+        let d = tmp("mixed");
+        touch(&d, "atmosphere/contents/0100152000022000/romfs/x");
+        touch(&d, "Other/atmosphere/contents/0100000000001234/romfs/x");
         assert_eq!(find_mod_roots(&d, TID).unwrap_err(), "archive pour un autre jeu");
         let _ = fs::remove_dir_all(&d);
     }
