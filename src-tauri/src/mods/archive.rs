@@ -105,7 +105,10 @@ fn clear_dir(dest: &Path) {
     if let Ok(rd) = fs::read_dir(dest) {
         for entry in rd.flatten() {
             let p = entry.path();
-            let _ = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+            let removed = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+            if let Err(e) = removed {
+                push_log("ERROR", &format!("Mods : impossible de nettoyer {} : {}", p.display(), e));
+            }
         }
     }
 }
@@ -114,6 +117,18 @@ fn clear_dir(dest: &Path) {
 /// En cas d'échec ou de refus, `dest` est vidé.
 pub fn extract_limited(archive: &Path, dest: &Path, limits: &Limits) -> Result<u64, String> {
     push_log("INFO", &format!("Mods : extraction de {}", archive.display()));
+    // `dest` doit être neuf ou vide : sur échec on le vide, donc on ne touche
+    // jamais à un dossier qui contenait déjà quelque chose.
+    match fs::read_dir(dest).map(|mut rd| rd.next().is_some()) {
+        Ok(true) => {
+            let msg = format!("dossier de destination non vide : {}", dest.display());
+            push_log("WARN", &format!("Mods : extraction refusée : {}", msg));
+            return Err(msg);
+        }
+        Ok(false) => {}
+        Err(_) if !dest.exists() => {}
+        Err(e) => return Err(e.to_string()),
+    }
     let result = run(archive, dest, limits);
     match &result {
         Ok(n) => push_log("INFO", &format!("Mods : archive extraite ({} octets)", n)),
@@ -173,16 +188,48 @@ fn extract_zip(archive: &Path, dest: &Path, limits: &Limits) -> Result<u64, Stri
     Ok(total)
 }
 
+/// Refus propres à une entrée 7z (None = acceptable).
+fn sevenz_refusal(name: &str, is_anti_item: bool, windows_attributes: u32) -> Option<String> {
+    // Un anti-item (suppression) est quand même passé au callback d'extraction
+    // et créerait/tronquerait un fichier : l'archive entière est refusée.
+    if is_anti_item {
+        return Some(format!("entrée anti-item : {:?}", name));
+    }
+    // 0x400 = FILE_ATTRIBUTE_REPARSE_POINT (lien symbolique / jonction)
+    if windows_attributes & 0x400 != 0 {
+        return Some(format!("point de reparse : {:?}", name));
+    }
+    None
+}
+
+/// Refus propres à une entrée RAR (None = acceptable).
+fn rar_refusal(name: &str, is_split: bool, is_encrypted: bool, file_attr: u32) -> Option<String> {
+    if is_split {
+        return Some("archive en plusieurs volumes".to_string());
+    }
+    if is_encrypted {
+        return Some(format!("entrée chiffrée : {:?}", name));
+    }
+    // Hôte Unix : file_attr = mode complet ; 0o120000 = lien symbolique.
+    if file_attr & 0o170000 == 0o120000 {
+        return Some(format!("lien symbolique : {:?}", name));
+    }
+    // Hôte Windows : FILE_ATTRIBUTE_REPARSE_POINT (lien symbolique / jonction).
+    if file_attr & 0x400 != 0 {
+        return Some(format!("point de reparse : {:?}", name));
+    }
+    None
+}
+
 fn extract_7z(archive: &Path, dest: &Path, limits: &Limits) -> Result<u64, String> {
     let listing = sevenz_rust::Archive::open(archive).map_err(|e| e.to_string())?;
     let mut metas = Vec::new();
     for e in &listing.files {
-        if e.is_anti_item() || e.name().is_empty() {
-            continue;
+        if e.name().is_empty() {
+            continue; // racine implicite (sevenz-rust l'écrit comme anti-item) ; le callback l'ignore
         }
-        // 0x400 = FILE_ATTRIBUTE_REPARSE_POINT (lien symbolique / jonction)
-        if e.windows_attributes() & 0x400 != 0 {
-            return Err(format!("point de reparse : {:?}", e.name()));
+        if let Some(why) = sevenz_refusal(e.name(), e.is_anti_item(), e.windows_attributes()) {
+            return Err(why);
         }
         metas.push(Meta { name: e.name().to_string(), size: e.size(), is_dir: e.is_directory() });
     }
@@ -213,15 +260,8 @@ fn extract_rar(archive: &Path, dest: &Path, limits: &Limits) -> Result<u64, Stri
     for header in listing {
         let h = header.map_err(|e| e.to_string())?;
         let name = h.filename.to_string_lossy().to_string();
-        if h.is_split() {
-            return Err("archive en plusieurs volumes".to_string());
-        }
-        if h.is_encrypted() {
-            return Err(format!("entrée chiffrée : {:?}", name));
-        }
-        // Hôte Unix : file_attr = mode complet ; 0o120000 = lien symbolique.
-        if h.file_attr & 0o170000 == 0o120000 {
-            return Err(format!("lien symbolique : {:?}", name));
+        if let Some(why) = rar_refusal(&name, h.is_split(), h.is_encrypted(), h.file_attr) {
+            return Err(why);
         }
         metas.push(Meta { name, size: h.unpacked_size, is_dir: h.is_directory() });
     }
@@ -313,18 +353,11 @@ mod tests {
     #[test]
     fn sevenz_extracts_inside_dest() {
         let root = tmp("7z_ok");
-        let src = root.join("src");
-        fs::create_dir_all(src.join("Mod/romfs")).unwrap();
-        fs::write(src.join("Mod/romfs/a.txt"), "hello").unwrap();
         let ar = root.join("m.7z");
-        sevenz_rust::compress_to_path(&src, &ar).unwrap();
+        make_7z(&ar, &[("Mod/romfs/a.txt", b"hello", false)]);
         let dest = root.join("out");
-        extract_limited(&ar, &dest, &LIMITS).unwrap();
-        let found = walkdir::WalkDir::new(&dest)
-            .into_iter()
-            .flatten()
-            .any(|e| e.file_name() == "a.txt" && fs::read_to_string(e.path()).unwrap() == "hello");
-        assert!(found);
+        assert_eq!(extract_limited(&ar, &dest, &LIMITS).unwrap(), 5);
+        assert_eq!(fs::read_to_string(dest.join("Mod/romfs/a.txt")).unwrap(), "hello");
     }
 
     #[test]
@@ -410,6 +443,90 @@ mod tests {
         let limits = Limits { max_compressed: 10, ..big() };
         assert!(extract_limited(&ar, &dest, &limits).is_err());
         assert!(is_empty(&dest));
+    }
+
+    /// Construit un 7z à la main : (nom, contenu, vide-sans-flux).
+    /// Piège de sevenz-rust 0.6 : son écrivain inverse le drapeau anti-item
+    /// (`has_anti |= !is_anti`), donc une entrée vide non-anti est relue comme
+    /// anti-item, et c'est ce qui sert ici à fabriquer un vrai anti-item.
+    fn make_7z(path: &Path, entries: &[(&str, &[u8], bool)]) {
+        let mut w = sevenz_rust::SevenZWriter::create(path).unwrap();
+        for (name, data, empty) in entries {
+            let mut e = sevenz_rust::SevenZArchiveEntry::new();
+            e.name = name.to_string();
+            let reader = if *empty { None } else { Some(std::io::Cursor::new(data.to_vec())) };
+            w.push_archive_entry(e, reader).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn sevenz_refuses_case_duplicates_and_parent_dir() {
+        for (tag, entries) in [
+            ("dup", vec![("a/B.txt", &b"1"[..], false), ("a/b.txt", &b"2"[..], false)]),
+            ("parent", vec![("ok.txt", &b"1"[..], false), ("../evil.txt", &b"2"[..], false)]),
+        ] {
+            let root = tmp(&format!("7z_{tag}"));
+            let ar = root.join("m.7z");
+            make_7z(&ar, &entries);
+            assert_eq!(sniff(&ar), Some(Format::SevenZ));
+            let dest = root.join("out");
+            assert!(extract_limited(&ar, &dest, &LIMITS).is_err(), "{tag}");
+            assert!(is_empty(&dest), "{tag}");
+            assert!(!root.join("evil.txt").exists());
+        }
+    }
+
+    #[test]
+    fn sevenz_refuses_anti_items() {
+        let root = tmp("7z_anti");
+        let ar = root.join("m.7z");
+        make_7z(&ar, &[("real.txt", b"data", false), ("gone.txt", b"", true)]);
+        let dest = root.join("out");
+        assert!(extract_limited(&ar, &dest, &LIMITS).is_err());
+        assert!(is_empty(&dest));
+        assert!(sevenz_refusal("x", true, 0).is_some());
+        assert!(sevenz_refusal("x", false, 0x400).is_some());
+        assert!(sevenz_refusal("x", false, 0x20).is_none());
+    }
+
+    #[test]
+    fn rar_refusal_rules() {
+        assert!(rar_refusal("a", true, false, 0).is_some(), "split");
+        assert!(rar_refusal("a", false, true, 0).is_some(), "encrypted");
+        assert!(rar_refusal("a", false, false, 0o120777).is_some(), "unix symlink");
+        assert!(rar_refusal("a", false, false, 0x400 | 0x20).is_some(), "windows reparse point");
+        assert!(rar_refusal("a", false, false, 0o100644).is_none(), "unix regular file");
+        assert!(rar_refusal("a", false, false, 0x20).is_none(), "windows archive attr");
+    }
+
+    #[test]
+    fn mid_extraction_failure_empties_dest() {
+        // Passe la pré-passe, échoue après avoir écrit `a` : `a/b.txt` ne peut
+        // pas être créé sous un fichier.
+        let root = tmp("midfail");
+        let ar = root.join("m.zip");
+        make_zip(&ar, &[("a", b"1", None), ("a/b.txt", b"2", None)]);
+        let dest = root.join("out");
+        assert!(extract_limited(&ar, &dest, &LIMITS).is_err());
+        assert!(is_empty(&dest));
+    }
+
+    #[test]
+    fn refuses_non_empty_dest_without_touching_it() {
+        let root = tmp("nonempty");
+        let ar = root.join("m.zip");
+        make_zip(&ar, &[("a.txt", b"1", None)]);
+        let dest = root.join("out");
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("keep.txt"), "mine").unwrap();
+        assert!(extract_limited(&ar, &dest, &LIMITS).is_err());
+        assert_eq!(fs::read_to_string(dest.join("keep.txt")).unwrap(), "mine");
+        assert!(!dest.join("a.txt").exists());
+        // un dossier vide existant reste accepté
+        let empty = root.join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        assert!(extract_limited(&ar, &empty, &LIMITS).is_ok());
     }
 
     #[test]
