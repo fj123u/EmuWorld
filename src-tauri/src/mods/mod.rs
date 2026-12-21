@@ -4,3 +4,4 @@ pub mod archive;
 pub mod layout;
 pub mod github;
 pub mod download;
+pub mod manifest;
