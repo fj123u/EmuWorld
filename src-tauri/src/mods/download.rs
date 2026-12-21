@@ -212,7 +212,8 @@ pub async fn fetch_verified(
 mod tests {
     use super::*;
     use std::io::Write;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     fn u(s: &str) -> reqwest::Url {
         reqwest::Url::parse(s).unwrap()
@@ -268,10 +269,15 @@ mod tests {
     /// Mini serveur HTTP : lit la requête jusqu'à `\r\n\r\n`, répond une
     /// fois avec `raw` (réponse brute complète), puis s'arrête.
     fn serve_raw(raw: Vec<u8>) -> String {
+        serve_raw_counting(raw, std::sync::Arc::new(AtomicUsize::new(0)))
+    }
+
+    fn serve_raw_counting(raw: Vec<u8>, hits: std::sync::Arc<AtomicUsize>) -> String {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         std::thread::spawn(move || {
             if let Ok((mut s, _)) = listener.accept() {
+                hits.fetch_add(1, Ordering::SeqCst);
                 let t = Some(Duration::from_secs(5));
                 let _ = s.set_read_timeout(t);
                 let _ = s.set_write_timeout(t);
@@ -380,25 +386,33 @@ mod tests {
         assert!(redirect_allowed(&Origin::GameBanana, &u("https://gamebanana.com:443/x")));
     }
 
-    #[tokio::test]
-    async fn github_client_refuses_any_redirect_and_leaves_no_file() {
-        let d = temp_dir("gh302");
+    /// Cible de redirection qui répondrait 200 avec exactement le contenu
+    /// attendu : si la politique la laissait passer, le téléchargement réussirait.
+    async fn assert_redirect_refused(origin: Origin, name: &str) {
+        let d = temp_dir(name);
         let dest = d.join("m.zip");
-        let url = serve_redirect("https://raw.githubusercontent.com/o/r/c/p");
-        let client = build_client(Origin::Github).unwrap();
-        assert!(fetch_with_client(&client, &url, 3, None, &dest, &|_, _| {}).await.is_err());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let target = serve_raw_counting(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc".to_vec(),
+            hits.clone(),
+        );
+        let url = serve_redirect(&target);
+        let client = build_client(origin).unwrap();
+        let sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        let r = fetch_with_client(&client, &url, 3, Some(sha), &dest, &|_, _| {}).await;
+        assert!(r.is_err(), "la redirection doit être refusée");
         assert!(!dest.exists());
+        assert_eq!(hits.load(Ordering::SeqCst), 0, "la cible de la redirection a été jointe");
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[tokio::test]
+    async fn github_client_refuses_any_redirect_and_leaves_no_file() {
+        assert_redirect_refused(Origin::Github, "gh302").await;
+    }
+
+    #[tokio::test]
     async fn gamebanana_client_refuses_redirect_to_foreign_host() {
-        let d = temp_dir("gb302");
-        let dest = d.join("m.zip");
-        let url = serve_redirect("http://127.0.0.1:9/x");
-        let client = build_client(Origin::GameBanana).unwrap();
-        assert!(fetch_with_client(&client, &url, 3, None, &dest, &|_, _| {}).await.is_err());
-        assert!(!dest.exists());
-        let _ = std::fs::remove_dir_all(&d);
+        assert_redirect_refused(Origin::GameBanana, "gb302").await;
     }
 }
