@@ -6,3 +6,4 @@ pub mod github;
 pub mod download;
 pub mod manifest;
 pub mod ryubing;
+pub mod title_id;

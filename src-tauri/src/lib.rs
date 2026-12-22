@@ -3459,7 +3459,7 @@ fn clean_game_name(name: &str) -> String {
 
 /// Extract a Title ID from a string (e.g. "[01007EF...")
 /// Resilient against truncation, spaces, and formatting junk.
-fn extract_title_id(name: &str) -> Option<String> {
+pub(crate) fn extract_title_id(name: &str) -> Option<String> {
     // 1. "Dirty" Bracket extraction
     if let Some(start) = name.find('[') {
         let content = if let Some(end) = name[start..].find(']') {
@@ -3496,7 +3496,7 @@ fn extract_title_id(name: &str) -> Option<String> {
 
 /// Resolve a title ID from game name using a hardcoded lookup table
 /// for popular games that often lack IDs in their filenames.
-fn resolve_title_id(name: &str) -> Option<String> {
+pub(crate) fn resolve_title_id(name: &str) -> Option<String> {
     let cleaned = clean_game_name(name).to_lowercase();
     
     // Known Switch title IDs for games commonly missing IDs in filenames
