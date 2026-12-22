@@ -117,10 +117,19 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const pendingStaging = useRef<string | null>(null);
   const searchSeq = useRef(0);
+  const loadSeq = useRef(0);
+  const mounted = useRef(true);
 
   const fail = useCallback((key: string, e: unknown) => onNotify(t(key, { error: String(e) }), "error"), [onNotify, t]);
 
   // A staged install is cleaned up when the window goes away.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      loadSeq.current++;
+    };
+  }, []);
   useEffect(() => () => {
     const id = pendingStaging.current;
     if (id) {
@@ -151,9 +160,12 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
   }, []);
 
   const load = useCallback(async (tid: string) => {
+    const seq = ++loadSeq.current;
     try {
-      setData(await invoke<ModsList>("mods_list", { titleId: tid }));
+      const r = await invoke<ModsList>("mods_list", { titleId: tid });
+      if (mounted.current && seq === loadSeq.current) setData(r);
     } catch (e) {
+      if (!mounted.current || seq !== loadSeq.current) return;
       setData((d) => d ?? { catalog: [], installed: [], updates: [], catalog_error: null });
       fail("mods.loadFailed", e);
     }
@@ -218,6 +230,11 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
       setPicking(null);
       if (titleId) await load(titleId);
     } else if (step.status === "choose_variant") {
+      if (!mounted.current) {
+        // The window closed while the install was running: nobody can pick a variant.
+        invoke("mods_cancel_install", { stagingId: step.staging_id }).catch(() => {});
+        return;
+      }
       pendingStaging.current = step.staging_id;
       setVariant({
         modId, name, stagingId: step.staging_id, variants: step.variants,
@@ -312,7 +329,7 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
   const typeLabel = (k: string) => {
     const key = `mods.type.${k}`;
     const v = t(key);
-    return v === key ? k : v;
+    return v === key ? t("mods.type.other") : v;
   };
   const reasonText = (code: string) => {
     const key = `mods.reason.${code}`;
@@ -516,7 +533,7 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
                     {sourceLink(m.manifest!.source_url)}
                     {hasUpdate && entry && (
                       <button className="btn btn--primary btn--sm gamepad-nav-item" disabled={busy !== null} onClick={() => startInstall(entry, m.manifest)}>
-                        <RefreshCw size={12} /> {t("mods.updateAction")}
+                        <RefreshCw size={12} /> {t(picking === entry.id ? "mods.installFile" : "mods.updateAction")}
                       </button>
                     )}
                     {confirmRemove === m.folder ? (
@@ -586,7 +603,7 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
               return (
                 <div key={m.id} className="save-states__item mods__item mods__card">
                   <div className="save-states__thumb mods__thumb">
-                    {m.preview_url ? <img src={m.preview_url} alt="" loading="lazy" /> : <Boxes size={22} />}
+                    {m.preview_url ? <img src={m.preview_url} alt={m.name} loading="lazy" /> : <Boxes size={22} />}
                   </div>
                   <div className="save-states__info">
                     <div className="save-states__name">{m.name}</div>
@@ -611,7 +628,7 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
                     ) : (
                       !isInstalled && busy !== m.id && (
                         <button className="btn btn--primary btn--sm gamepad-nav-item" disabled={busy !== null} onClick={() => startInstall(m)}>
-                          <Download size={12} /> {t("mods.install")}
+                          <Download size={12} /> {t(picking === m.id ? "mods.installFile" : "mods.install")}
                         </button>
                       )
                     )}

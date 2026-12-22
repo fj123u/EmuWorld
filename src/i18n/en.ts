@@ -869,6 +869,8 @@ const en: Translations = {
     type: {
       fps: "FPS",
       cheat: "Cheats",
+      cheats: "Cheats",
+      translation: "Translations",
       graphics: "Graphics",
       resolution: "Resolution",
       audio: "Audio",
@@ -890,7 +892,7 @@ const en: Translations = {
     credits: "Credits: {names}",
     file: "File",
     install: "Install",
-    installing: "Installing…",
+    installFile: "Install this file",
     installed: "Installed",
     updateBadge: "Update",
     updateAction: "Update",

@@ -86,6 +86,7 @@ describe("Mods window", () => {
     expect(screen.getByText("Compatibilité non vérifiée")).toBeTruthy();
     const img = document.querySelector("img[loading='lazy']") as HTMLImageElement;
     expect(img.getAttribute("src")).toBe("https://images.gamebanana.com/x.jpg");
+    expect(img.getAttribute("alt")).toBe("60 FPS");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Voir la source/ }));
     });
@@ -269,7 +270,7 @@ describe("Mods window", () => {
     expect(screen.getByText(/Alice/)).toBeTruthy(); // credits
     fireEvent.change(select, { target: { value: "11" } });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Installer" }));
+      fireEvent.click(screen.getByRole("button", { name: "Installer ce fichier" }));
     });
     expect(backend.calls.find((c) => c.cmd === "mods_install")?.args).toEqual({ titleId: TID, modId: "gb1", fileId: 11 });
   });
@@ -295,6 +296,76 @@ describe("Mods window", () => {
     await act(async () => {
       finish({ status: "link_only", reason: "demo", source_url: null });
     });
+  });
+
+  it("translates every catalog type, including cheats, translation and unknown ones", async () => {
+    renderModal({
+      mods_list: () => list({
+        catalog: [
+          summary({ id: "a", name: "A", type: "cheats" }),
+          summary({ id: "b", name: "B", type: "translation" }),
+          summary({ id: "c", name: "C", type: "brand_new" }),
+        ],
+      }),
+    });
+    await screen.findByText("A");
+    expect(screen.getByRole("button", { name: "Cheats" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Traductions" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Autres" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "brand_new" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Autres" }));
+    expect(screen.queryByText("A")).toBeNull();
+    expect(screen.getByText("C")).toBeTruthy();
+  });
+
+  it("ignores_a_stale_mods_list_response_after_switching_game", async () => {
+    const TID_B = "0100AAAA00000000";
+    let resolveA: (v: unknown) => void = () => {};
+    const { backend } = renderModal({
+      mods_search_games: () => [{ title_id: TID_B, name: "Autre jeu", mod_count: 1 }],
+      mods_list: (args) =>
+        (args as { titleId: string }).titleId === TID
+          ? new Promise((resolve) => { resolveA = resolve; })
+          : list({ catalog: [summary({ id: "b1", name: "Mod du jeu B" })] }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Changer" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Autre jeu/ }));
+    expect(await screen.findByText("Mod du jeu B")).toBeTruthy();
+    await act(async () => {
+      resolveA(list({ catalog: [summary({ id: "a1", name: "Mod du jeu A" })] }));
+    });
+    expect(screen.queryByText("Mod du jeu A")).toBeNull();
+    expect(screen.getByText("Mod du jeu B")).toBeTruthy();
+    expect(backend.count("mods_list")).toBe(2);
+  });
+
+  it("cancels_the_staging_when_the_window_closed_during_install", async () => {
+    let finish: (v: unknown) => void = () => {};
+    const { backend, unmount } = renderModal({
+      mods_list: () => list({ catalog: [summary()] }),
+      mods_install: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Installer" }));
+    await waitFor(() => expect(backend.count("mods_install")).toBe(1));
+    unmount();
+    await act(async () => {
+      finish({ status: "choose_variant", staging_id: "late1", variants: ["a"], preselected: null });
+    });
+    await waitFor(() => expect(backend.calls.find((c) => c.cmd === "mods_cancel_install")?.args).toEqual({ stagingId: "late1" }));
+  });
+
+  it("uses_a_distinct_confirm_label_once_the_file_picker_is_open", async () => {
+    const gb = summary({ id: "gb1", name: "Textures HD", source: "gamebanana" });
+    const files = [
+      { id: 11, name: "v1.zip", size_bytes: 1, uploaded_at: "2026-01-01T00:00:00Z", download_url: "x", sha256: null, ambiguous_layout: false },
+      { id: 12, name: "v2.zip", size_bytes: 1, uploaded_at: "2026-06-01T00:00:00Z", download_url: "x", sha256: null, ambiguous_layout: false },
+    ];
+    renderModal({
+      mods_list: () => list({ catalog: [gb] }),
+      mods_detail: () => detail({ ...gb, external: { id: 1, credits: [], preview_urls: [], files, compatibility: null } }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Installer" }));
+    expect(await screen.findByRole("button", { name: "Installer ce fichier" })).toBeTruthy();
   });
 
   it("every_button_is_gamepad_navigable", async () => {

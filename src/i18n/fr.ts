@@ -867,6 +867,8 @@ const fr = {
     type: {
       fps: "FPS",
       cheat: "Cheats",
+      cheats: "Cheats",
+      translation: "Traductions",
       graphics: "Graphismes",
       resolution: "Résolution",
       audio: "Audio",
@@ -888,7 +890,7 @@ const fr = {
     credits: "Crédits : {names}",
     file: "Fichier",
     install: "Installer",
-    installing: "Installation…",
+    installFile: "Installer ce fichier",
     installed: "Installé",
     updateBadge: "Mise à jour",
     updateAction: "Mettre à jour",
