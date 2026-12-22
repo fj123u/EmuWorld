@@ -1324,6 +1324,8 @@ const en: Translations = {
   },
   backupUi: {
     b2Title: "Backblaze B2 — Cloud backup",
+    description: "Back up your saves to the cloud (Backblaze B2 — 10 GB free). The saves of all your emulators are zipped and uploaded.",
+    fileCount: "{count} files",
     keyId: "Key ID",
     appKey: "Application Key",
     bucketId: "Bucket ID",

@@ -42,15 +42,27 @@ async function visitEveryPage(locale: "fr" | "en", visit: (page: string, main: H
   await act(async () => {
     await emit("gamepad-state", { connected: true, name: "Pad", buttons: Array(16).fill(false), axes: [0, 0, 0, 0] });
   });
+  const tick = () => act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
   const open = async (button: HTMLElement) => {
+    const target = button.dataset.navPage;
     await act(async () => {
       fireEvent.click(button);
     });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
-    const main = container.querySelector<HTMLElement>("main.main-content")!;
-    visit(main.dataset.page!, main);
+    // Wait for the page asked for, then for its content to stop changing (data
+    // loads, the previous page's exit animation): a fixed short wait checked the
+    // previous page on a fast PC and the right one on the slower CI.
+    const main = () => container.querySelector<HTMLElement>("main.main-content")!;
+    let previous = "";
+    for (let i = 0; i < 40; i++) {
+      await tick();
+      const html = main().innerHTML;
+      if ((!target || main().dataset.page === target) && html === previous) break;
+      previous = html;
+    }
+    if (target) expect(main().dataset.page).toBe(target);
+    visit(main().dataset.page!, main());
   };
   for (const section of [...container.querySelectorAll<HTMLElement>(".v3-dock__item")]) {
     await open(section);

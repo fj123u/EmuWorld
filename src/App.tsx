@@ -8556,7 +8556,7 @@ export default function App() {
                   <div className="settings__group">
                     <div className="settings__group-title"><Cloud size={16} /> {t("backupUi.b2Title")}</div>
                     <p className="settings__field-desc" style={{ marginBottom: 12 }}>
-                      Sauvegardez vos saves sur le cloud (Backblaze B2 — 10GB gratuit). Vos sauvegardes de tous les émulateurs sont zipées et uploadées.
+                      {t("backupUi.description")}
                     </p>
                     <div className="settings__field">
                       <label className="settings__field-label">{t("backupUi.keyId")}</label>
@@ -8585,7 +8585,7 @@ export default function App() {
                     <div className="settings__group">
                       <div className="settings__group-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <span><HardDrive size={16} /> {t("backupUi.localSaves")}</span>
-                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{localSaves.length} fichiers</span>
+                        <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{t("backupUi.fileCount", { count: localSaves.length })}</span>
                       </div>
                       {localSaves.length > 0 && (() => {
                         const grouped = localSaves.reduce((acc, s) => {
@@ -8600,7 +8600,7 @@ export default function App() {
                           {Object.entries(grouped).map(([emu, info]) => (
                             <div key={emu} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: "0.8rem", borderBottom: "1px solid var(--border)" }}>
                               <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>{emu}</span>
-                              <span style={{ color: "var(--text-muted)" }}>{info.count} fichiers — {(info.size / 1024 / 1024).toFixed(1)} MB</span>
+                              <span style={{ color: "var(--text-muted)" }}>{t("backupUi.fileCount", { count: info.count })} — {(info.size / 1024 / 1024).toFixed(1)} MB</span>
                             </div>
                           ))}
                         </div>
@@ -8625,7 +8625,7 @@ export default function App() {
                         <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--border)" }}>
                           <div>
                             <div style={{ fontSize: "0.8rem", fontWeight: 600 }}>{b.file_name.replace("emuworld/", "")}</div>
-                            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{(b.size / 1024 / 1024).toFixed(1)} MB — {new Date(b.upload_timestamp).toLocaleDateString()}</div>
+                            <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{(b.size / 1024 / 1024).toFixed(1)} MB — {new Date(b.upload_timestamp).toLocaleDateString(dateLocale)}</div>
                           </div>
                           <div style={{ display: "flex", gap: "4px" }}>
                             <button className="btn btn--ghost btn--sm" onClick={() => handleRestoreBackup(b.file_id)} disabled={backupLoading}>

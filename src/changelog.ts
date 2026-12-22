@@ -18,7 +18,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     "🎮 Xbox (xemu) : les jeux avec une apostrophe dans le nom (« Tony Hawk's… ») se lancent, et tes réglages de xemu sont gardés",
     "🕹️ Manette : la zone morte, la couleur d'accent, le fil d'Ariane du Store et la galerie de captures sont atteignables, et gauche / droite règlent les curseurs",
     "🔄 Mise à jour d'un émulateur : les anciennes DLL et programmes retirés par la nouvelle version ne reviennent plus (seules tes données sont reprises)",
-    "🌍 Petites corrections : titre de l'activité traduit en anglais, synchro cloud relancée si demandée pendant une autre, message si une capture ne peut pas être supprimée, notes longues coupées sans casser un emoji",
+    "🌍 Petites corrections : titre de l'activité et page Sauvegarde traduits en anglais, synchro cloud relancée si demandée pendant une autre, message si une capture ne peut pas être supprimée, notes longues coupées sans casser un emoji",
   ] },
   { version: "3.3.0", date: "2026-12-15", changes: [
     "🔑 Mot de passe oublié ? : un lien dans la fenêtre de connexion t'envoie un e-mail, et en l'ouvrant sur ton PC, EmuWorld te laisse choisir un nouveau mot de passe",

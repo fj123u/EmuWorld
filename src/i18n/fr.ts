@@ -1322,6 +1322,8 @@ const fr = {
   },
   backupUi: {
     b2Title: "Backblaze B2 — Sauvegarde cloud",
+    description: "Sauvegarde tes saves sur le cloud (Backblaze B2 — 10 Go gratuits). Les sauvegardes de tous tes émulateurs sont zippées et envoyées.",
+    fileCount: "{count} fichiers",
     keyId: "Key ID",
     appKey: "Application Key",
     bucketId: "Bucket ID",
