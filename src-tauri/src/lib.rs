@@ -470,6 +470,16 @@ fn write_to_boxart_log(message: &str) {
     }
 }
 
+/// At most `max` bytes of `s`, cut before a character rather than inside one
+/// (`&s[..max]` panics when byte `max` falls inside an accented letter).
+pub fn head_bytes(s: &str, max: usize) -> &str {
+    let mut end = s.len().min(max);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// App configuration stored as JSON
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AppConfig {
@@ -516,12 +526,59 @@ fn is_portable_mode() -> bool {
     false
 }
 
+/// Reads config.json without ever losing it: a field that does not parse
+/// falls back to its default and the others are kept; a file that is not
+/// JSON at all is copied to `config.json.corrupt` (and logged) before the
+/// defaults are used, so the next save cannot erase the only copy.
+fn load_config_file(path: &std::path::Path) -> AppConfig {
+    let data = match fs::read(path) {
+        Ok(d) => d,
+        Err(e) => {
+            push_log("ERROR", &format!("config.json illisible ({}): valeurs par défaut utilisées", e));
+            return AppConfig::default();
+        }
+    };
+    let text = String::from_utf8_lossy(&data);
+    let parsed: serde_json::Value = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+        Ok(serde_json::Value::Object(map)) => serde_json::Value::Object(map),
+        Ok(_) | Err(_) => {
+            let backup = path.with_extension("json.corrupt");
+            if fs::read(&backup).ok().as_deref() != Some(&data[..]) {
+                match fs::write(&backup, &data) {
+                    Ok(()) => push_log("ERROR", &format!("config.json abîmé: copie gardée dans {}, valeurs par défaut utilisées", backup.display())),
+                    Err(e) => push_log("ERROR", &format!("config.json abîmé et copie impossible ({}): valeurs par défaut utilisées", e)),
+                }
+            }
+            return AppConfig::default();
+        }
+    };
+    if let Ok(config) = serde_json::from_value::<AppConfig>(parsed.clone()) {
+        return config;
+    }
+    // Some field has an unexpected value: keep every field that still parses.
+    let mut merged = serde_json::to_value(AppConfig::default()).unwrap_or_default();
+    let mut dropped = Vec::new();
+    if let (Some(target), Some(source)) = (merged.as_object_mut(), parsed.as_object()) {
+        for (key, value) in source {
+            let previous = target.insert(key.clone(), value.clone());
+            if serde_json::from_value::<AppConfig>(serde_json::Value::Object(target.clone())).is_err() {
+                match previous {
+                    Some(v) => { target.insert(key.clone(), v); }
+                    None => { target.remove(key); }
+                }
+                dropped.push(key.clone());
+            }
+        }
+    }
+    push_log("WARN", &format!("config.json: valeur inattendue pour {:?}, valeur par défaut gardée pour ces réglages", dropped));
+    serde_json::from_value(merged).unwrap_or_default()
+}
+
 #[tauri::command]
 fn get_config() -> AppConfig {
     let path = config_path();
     let config = if path.exists() {
-        let data = fs::read_to_string(&path).unwrap_or_default();
-        serde_json::from_str(&data).unwrap_or_default()
+        load_config_file(&path)
     } else {
         static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if !TOLD.swap(true, AtomicOrdering::Relaxed) {
@@ -552,7 +609,11 @@ fn save_config(config: AppConfig) -> Result<(), String> {
     }
     BANDWIDTH_LIMIT_KBPS.store(config.bandwidth_limit_kbps, AtomicOrdering::Relaxed);
     let data = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    fs::write(&path, data).map_err(|e| e.to_string())?;
+    // Atomic: a crash or power cut mid-write must not leave half a config.
+    atomic_file::write(&path, data.as_bytes()).map_err(|e| {
+        push_log("ERROR", &format!("Config non sauvegardée: {}", e));
+        e.to_string()
+    })?;
     push_log("INFO", &format!("Config sauvegardée (ROMs: {}, Émulateurs: {}, BW limit: {} KB/s, rewind RetroArch: {:?}, compteur FPS: {:?})", config.roms_directory, config.emulators_directory, config.bandwidth_limit_kbps, config.retroarch_rewind, config.fps_counter));
     Ok(())
 }
@@ -1264,6 +1325,25 @@ pub(crate) fn executable_dir(install_dir: &PathBuf, executable_name: &str) -> Pa
         .unwrap_or_else(|| install_dir.clone())
 }
 
+/// A file of the emulator itself rather than of the user: a program, a
+/// library, its symbols or a Qt plugin. An update must not bring back the
+/// ones the new version removed or renamed (a stale DLL next to the new
+/// executable can stop it from starting). RetroArch cores (`cores/`) are
+/// the user's choice and stay.
+fn is_program_file(relative: &std::path::Path) -> bool {
+    let first = relative.components().next().map(|c| c.as_os_str().to_string_lossy().to_lowercase());
+    if first.as_deref() == Some("cores") {
+        return false;
+    }
+    let qt_plugin_dirs = ["platforms", "imageformats", "styles", "iconengines", "tls", "networkinformation", "multimedia", "generic", "platforminputcontexts", "sqldrivers"];
+    if relative.components().count() > 1 && first.as_deref().is_some_and(|d| qt_plugin_dirs.contains(&d)) {
+        return true;
+    }
+    let ext = relative.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let name = relative.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(ext.as_str(), "exe" | "dll" | "so" | "dylib" | "pdb" | "appimage") || name.contains(".so.")
+}
+
 /// After an update: brings back from the previous install every file the new
 /// one does not have — saves, memory cards, settings, keys, firmware, shader
 /// caches… whatever the emulator or the user put next to its executable
@@ -1280,6 +1360,9 @@ fn carry_over_user_files(previous: &PathBuf, updated: &PathBuf, executable_name:
             continue;
         }
         let Ok(relative) = entry.path().strip_prefix(&old_root) else { continue };
+        if is_program_file(relative) {
+            continue;
+        }
         let target = new_root.join(relative);
         if target.exists() {
             continue;
@@ -1434,6 +1517,38 @@ fn retroarch_launch_settings(rewind: Option<bool>, fps: Option<bool>) -> Vec<(&'
 /// Sets `key = "value"` lines in a retroarch.cfg. A key is matched exactly
 /// (`video_fullscreen` never touches `video_fullscreen_x`); missing keys are
 /// appended and every other line is kept as is.
+/// xemu.toml with the BIOS, disk and game paths of `files` in `[sys.files]`.
+/// Every other setting the user made in xemu is kept; a first config also
+/// skips the welcome screen. Paths are written as escaped TOML strings: a
+/// game named "Tony Hawk's…" used to break the file (it was '…' literal).
+fn xemu_toml(existing: &str, files: &[(&str, String)]) -> Result<String, String> {
+    use toml_edit::{value, DocumentMut, Item, Table};
+    let mut doc: DocumentMut = existing.parse().map_err(|e: toml_edit::TomlError| e.to_string())?;
+    let fresh = doc.as_table().is_empty();
+    fn table<'a>(parent: &'a mut Table, key: &str) -> Result<&'a mut Table, String> {
+        if !parent.contains_key(key) {
+            let mut t = Table::new();
+            t.set_implicit(true);
+            parent.insert(key, Item::Table(t));
+        }
+        parent.get_mut(key).and_then(Item::as_table_mut).ok_or_else(|| format!("[{}] n'est pas une table", key))
+    }
+    if fresh {
+        // What EmuWorld always wrote before: no welcome screen, stretched picture, 128 MB.
+        let general = table(doc.as_table_mut(), "general")?;
+        general.insert("show_welcome", value(false));
+        let ui = table(general, "ui")?;
+        ui.insert("fit", value("stretch"));
+        ui.insert("animation", value("fadeout"));
+        table(doc.as_table_mut(), "sys")?.insert("mem_limit", value("128"));
+    }
+    let sys_files = table(table(doc.as_table_mut(), "sys")?, "files")?;
+    for (key, path) in files {
+        sys_files.insert(key, value(path.as_str()));
+    }
+    Ok(doc.to_string())
+}
+
 fn set_retroarch_cfg_values(cfg: &str, values: &[(&str, &str)]) -> String {
     let mut lines: Vec<String> = cfg.lines().map(str::to_string).collect();
     for (key, value) in values {
@@ -1589,16 +1704,20 @@ async fn launch_emulator(
                         }
                         match conv_cmd.output() {
                             Ok(out) if out.status.success() => {
-                                println!("[Launch] CHD conversion successful");
+                                push_log("INFO", "Conversion CUE → CHD terminée");
                                 final_path = chd_path;
                             }
                             Ok(out) => {
                                 let stderr = String::from_utf8_lossy(&out.stderr);
-                                println!("[Launch] CHD conversion failed: {}", stderr);
+                                push_log("ERROR", &format!("Conversion CUE → CHD échouée ({}): {}", out.status, head_bytes(stderr.trim(), 500)));
                             }
-                            Err(e) => println!("[Launch] Failed to run chdman: {}", e),
+                            Err(e) => push_log("ERROR", &format!("chdman ne démarre pas: {}", e)),
                         }
+                    } else {
+                        push_log("WARN", &format!("chdman introuvable ({}): le CD-i est lancé avec le .cue", chdman_path.display()));
                     }
+                } else {
+                    push_log("WARN", "chdman introuvable: le CD-i est lancé avec le .cue");
                 }
             } else {
                 final_path = chd_path;
@@ -1708,16 +1827,24 @@ async fn launch_emulator(
                 }
             }
             let toml_path = xemu_dir.join("xemu.toml");
-            let mcpx = xemu_dir.join("mcpx_1.0.bin").to_string_lossy().to_string();
-            let flash = xemu_dir.join("Complex_4627v1.03.bin").to_string_lossy().to_string();
-            let hdd = xemu_dir.join("xbox_hdd.qcow2").to_string_lossy().to_string();
-            let eeprom = xemu_dir.join("eeprom.bin").to_string_lossy().to_string();
+            let path_of = |file: &str| xemu_dir.join(file).to_string_lossy().to_string();
             let dvd = rom_path.clone().unwrap_or_default();
-            let toml_content = format!(
-                "[general]\nshow_welcome = false\n\n[general.ui]\nfit = 'stretch'\nanimation = 'fadeout'\n\n[sys]\nmem_limit = '128'\n\n[sys.files]\nbootrom_path = '{}'\nflashrom_path = '{}'\nhdd_path = '{}'\neeprom_path = '{}'\ndvd_path = '{}'\n",
-                mcpx, flash, hdd, eeprom, dvd
-            );
-            let _ = fs::write(&toml_path, &toml_content);
+            let files = [
+                ("bootrom_path", path_of("mcpx_1.0.bin")),
+                ("flashrom_path", path_of("Complex_4627v1.03.bin")),
+                ("hdd_path", path_of("xbox_hdd.qcow2")),
+                ("eeprom_path", path_of("eeprom.bin")),
+                ("dvd_path", dvd),
+            ];
+            let existing = fs::read_to_string(&toml_path).unwrap_or_default();
+            match xemu_toml(&existing, &files) {
+                Ok(content) => {
+                    if let Err(e) = atomic_file::write(&toml_path, content.as_bytes()) {
+                        push_log("ERROR", &format!("xemu: impossible d'écrire {}: {}", toml_path.display(), e));
+                    }
+                }
+                Err(e) => push_log("ERROR", &format!("xemu: {} illisible, laissé tel quel: {}", toml_path.display(), e)),
+            }
         }
         // xemu reads the game from xemu.toml, remove the rom arg from cmd
         // Rebuild cmd without the rom path argument
@@ -5228,7 +5355,7 @@ async fn download_1fichier(
                 return Err("OPEN_BROWSER".to_string());
             }
             // Log the full POST response for debugging
-            push_log("ERROR", &format!("1fichier: impossible d'extraire le lien pour {} — HTML len={}, first 300: {}", url, post_html.len(), &post_html[..post_html.len().min(300)]));
+            push_log("ERROR", &format!("1fichier: impossible d'extraire le lien pour {} — HTML len={}, first 300: {}", url, post_html.len(), head_bytes(&post_html, 300)));
             return Err("OPEN_BROWSER".to_string());
         }
 
@@ -8193,6 +8320,76 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    fn config_test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("emuworld-config-{}-{}", name, std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_config_field_with_an_odd_value_keeps_the_other_settings() {
+        let dir = config_test_dir("field");
+        let path = dir.join("config.json");
+        fs::write(&path, r#"{"roms_directory":"D:\\Jeux","emulators_directory":"D:\\Emus","covers_directory":"D:\\Covers","bandwidth_limit_kbps":-5,"fps_counter":"oui"}"#).unwrap();
+        let config = super::load_config_file(&path);
+        fs::remove_dir_all(&dir).ok();
+        assert_eq!(config.roms_directory, "D:\\Jeux");
+        assert_eq!(config.emulators_directory, "D:\\Emus");
+        assert_eq!(config.bandwidth_limit_kbps, 0);
+        assert_eq!(config.fps_counter, None);
+    }
+
+    #[test]
+    fn a_broken_config_is_kept_aside_before_the_defaults_are_used() {
+        let dir = config_test_dir("broken");
+        let path = dir.join("config.json");
+        let broken = br#"{"roms_directory":"D:\Jeux","emulators_dir"#;
+        fs::write(&path, broken).unwrap();
+        let config = super::load_config_file(&path);
+        let kept = fs::read(dir.join("config.json.corrupt"));
+        fs::remove_dir_all(&dir).ok();
+        assert_eq!(config.roms_directory, AppConfig::default().roms_directory);
+        assert_eq!(kept.unwrap(), broken.to_vec());
+    }
+
+    #[test]
+    fn a_config_with_a_bom_still_loads() {
+        let dir = config_test_dir("bom");
+        let path = dir.join("config.json");
+        fs::write(&path, "\u{feff}{\"roms_directory\":\"R\",\"emulators_directory\":\"E\",\"covers_directory\":\"C\"}").unwrap();
+        let config = super::load_config_file(&path);
+        fs::remove_dir_all(&dir).ok();
+        assert_eq!(config.roms_directory, "R");
+    }
+
+    #[test]
+    fn xemu_config_survives_an_apostrophe_and_keeps_the_user_settings() {
+        let files = [("dvd_path", r"D:\Roms\Xbox\Tony Hawk's Pro Skater 2X.iso".to_string()), ("bootrom_path", r"C:\x\mcpx_1.0.bin".to_string())];
+        let existing = "[general]\nshow_welcome = false\n\n[display.window]\nfullscreen_on_startup = true\n\n[sys]\nmem_limit = '64'\n\n[sys.files]\ndvd_path = 'old.iso'\n";
+        let out = super::xemu_toml(existing, &files).unwrap();
+        let doc: toml_edit::DocumentMut = out.parse().expect("xemu.toml must stay valid TOML");
+        assert_eq!(doc["sys"]["files"]["dvd_path"].as_str(), Some(r"D:\Roms\Xbox\Tony Hawk's Pro Skater 2X.iso"));
+        assert_eq!(doc["sys"]["files"]["bootrom_path"].as_str(), Some(r"C:\x\mcpx_1.0.bin"));
+        assert_eq!(doc["sys"]["mem_limit"].as_str(), Some("64"));
+        assert_eq!(doc["display"]["window"]["fullscreen_on_startup"].as_bool(), Some(true));
+        // A first config skips the welcome screen; a broken one is left alone.
+        let first: toml_edit::DocumentMut = super::xemu_toml("", &files).unwrap().parse().unwrap();
+        assert_eq!(first["general"]["show_welcome"].as_bool(), Some(false));
+        assert_eq!(first["general"]["ui"]["fit"].as_str(), Some("stretch"));
+        assert_eq!(first["sys"]["mem_limit"].as_str(), Some("128"));
+        assert!(super::xemu_toml("[sys\nbroken", &files).is_err());
+    }
+
+    #[test]
+    fn head_bytes_never_cuts_a_character() {
+        assert_eq!(super::head_bytes("abc", 10), "abc");
+        assert_eq!(super::head_bytes("abcé", 4), "abc");
+        assert_eq!(super::head_bytes("abcé", 5), "abcé");
+        assert_eq!(super::head_bytes("日本", 4), "日");
+        assert_eq!(super::head_bytes("", 3), "");
+    }
+
     #[test]
     fn vimm_page_reports_the_human_check_instead_of_a_missing_media_id() {
         // What vimm.net/vault/<id> returns to automated requests since 11/2026.
@@ -8751,6 +8948,33 @@ mod tests {
         assert_eq!(read(new_root.join("shadPS4.exe")), "new program", "the new version is never overwritten");
         assert_eq!(read(new_root.join("readme.txt")), "new readme");
         assert_eq!(update_backup_dir(&root, "shadps4"), root.join("shadps4.update-backup"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // An update brought back the DLLs, programs and Qt plugins the new version
+    // had dropped: a stale library next to the new executable can break it.
+    #[test]
+    fn an_update_does_not_bring_back_the_old_program_files() {
+        let root = std::env::temp_dir().join(format!("emuworld_update_dll_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let previous = update_backup_dir(&root, "dolphin");
+        let updated = root.join("dolphin");
+        let write = |path: PathBuf| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, "x").unwrap();
+        };
+        for f in ["Dolphin.exe", "old.dll", "Updater.exe", "platforms/qwindows.dll", "Dolphin.pdb", "libold.so.2", "User/GC/card.raw", "cores/snes9x_libretro.dll", "portable.txt"] {
+            write(previous.join(f));
+        }
+        write(updated.join("Dolphin.exe"));
+        let restored = carry_over_user_files(&previous, &updated, "Dolphin.exe").unwrap();
+        assert!(updated.join("User").join("GC").join("card.raw").exists());
+        assert!(updated.join("cores").join("snes9x_libretro.dll").exists(), "RetroArch cores are the user's");
+        assert!(updated.join("portable.txt").exists());
+        for gone in ["old.dll", "Updater.exe", "platforms/qwindows.dll", "Dolphin.pdb", "libold.so.2"] {
+            assert!(!updated.join(gone).exists(), "{} came back", gone);
+        }
+        assert_eq!(restored, 3);
         let _ = std::fs::remove_dir_all(&root);
     }
 

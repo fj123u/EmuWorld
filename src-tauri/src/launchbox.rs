@@ -126,7 +126,7 @@ pub fn full_size_image(page: &str, thumbnail_url: &str) -> Option<String> {
     let file = thumbnail_url.rsplit('/').next()?;
     let quoted = format!("\"{}\"", file);
     let after = &page[page.find(&quoted)? + quoted.len()..];
-    let window = &after[..after.len().min(600)];
+    let window = crate::head_bytes(after, 600);
     window.split('"').find_map(|token| {
         let (stem, ext) = token.rsplit_once('.')?;
         let is_image_file = matches!(ext, "jpg" | "jpeg" | "png" | "webp")
@@ -324,5 +324,15 @@ mod tests {
         ] {
             println!("{:60} -> {:?}", rom, find_box_url(&client, rom, console).await);
         }
+    }
+    // The 600-byte window used to cut an accented letter in two and panic.
+    #[test]
+    fn full_size_image_survives_accents_at_the_window_edge() {
+        let thumb = "ae45ebae-291d-4827-86ac-359079f2fd9a.jpg";
+        // 599 octets ASCII puis « é » (2 octets) : l'octet 600 tombe au milieu.
+        let page = format!("\"{}\"{}é Pokémon", thumb, "x".repeat(599));
+        let url = format!("https://images.launchbox-app.com/{}", thumb);
+        let result = std::panic::catch_unwind(|| full_size_image(&page, &url));
+        assert!(result.is_ok(), "full_size_image a paniqué sur un accent");
     }
 }

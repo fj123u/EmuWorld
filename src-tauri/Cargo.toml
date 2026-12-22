@@ -19,6 +19,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# xemu.toml: change its game and BIOS paths, keep the rest of the user's file.
+toml_edit = "0.25"
 reqwest = { version = "0.12", features = ["json", "stream", "cookies"] }
 tokio = { version = "1", features = ["full"] }
 zip = "9"
