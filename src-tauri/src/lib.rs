@@ -1258,7 +1258,7 @@ fn update_backup_dir(emulators_dir: &std::path::Path, emulator_id: &str) -> Path
 
 /// Directory holding the emulator's executable inside `install_dir` (archives
 /// often extract into a versioned sub-folder), or `install_dir` itself.
-fn executable_dir(install_dir: &PathBuf, executable_name: &str) -> PathBuf {
+pub(crate) fn executable_dir(install_dir: &PathBuf, executable_name: &str) -> PathBuf {
     find_executable(install_dir, executable_name)
         .and_then(|exe| exe.parent().map(|p| p.to_path_buf()))
         .unwrap_or_else(|| install_dir.clone())
@@ -8740,6 +8740,32 @@ mod tests {
         assert_eq!(read(new_root.join("shadPS4.exe")), "new program", "the new version is never overwritten");
         assert_eq!(read(new_root.join("readme.txt")), "new readme");
         assert_eq!(update_backup_dir(&root, "shadps4"), root.join("shadps4.update-backup"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // Mods installed in Ryubing's portable folder (and their activation file)
+    // are user files: an update must bring them back.
+    #[test]
+    fn ryubing_mods_survive_an_update() {
+        let root = std::env::temp_dir().join(format!("emuworld_ryu_update_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let previous = update_backup_dir(&root, "ryubing");
+        let updated = root.join("ryubing");
+        let write = |path: PathBuf, content: &str| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        };
+        let tid = "0100a5c00d162000";
+        write(previous.join("Ryujinx.exe"), "old program");
+        write(previous.join("portable").join("mods").join("contents").join(tid).join("Mod").join("romfs").join("a.txt"), "mod file");
+        write(previous.join("portable").join("games").join(tid).join("mods.json"), "{\"Mods\":[]}");
+        write(updated.join("Ryujinx.exe"), "new program");
+
+        carry_over_user_files(&previous, &updated, "Ryujinx.exe").unwrap();
+        let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
+        assert_eq!(read(updated.join("portable").join("mods").join("contents").join(tid).join("Mod").join("romfs").join("a.txt")), "mod file");
+        assert_eq!(read(updated.join("portable").join("games").join(tid).join("mods.json")), "{\"Mods\":[]}");
+        assert_eq!(read(updated.join("Ryujinx.exe")), "new program");
         let _ = std::fs::remove_dir_all(&root);
     }
 

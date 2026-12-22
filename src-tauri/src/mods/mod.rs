@@ -5,3 +5,4 @@ pub mod layout;
 pub mod github;
 pub mod download;
 pub mod manifest;
+pub mod ryubing;
