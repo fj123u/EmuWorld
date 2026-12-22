@@ -6627,6 +6627,77 @@ h1, h2, h3 { font-family: var(--font-title); font-weight: 700; }
 }
 
 /* ============================================
+   MODS WINDOW (Switch mod store, rides on the save-states layout)
+   ============================================ */
+.mods { width: min(92vw, 900px); }
+.mods__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px 0;
+}
+.mods__banner {
+  margin: 16px 20px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--neon-amber);
+  border: 1px solid color-mix(in srgb, var(--neon-amber) 40%, transparent);
+  background: color-mix(in srgb, var(--neon-amber) 8%, transparent);
+}
+.mods__filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mods__filters .settings__field-input { flex: 1 1 180px; min-width: 140px; }
+.mods__item { align-items: flex-start; }
+.mods__thumb { width: 96px; }
+.mods__badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.mods__badge {
+  display: inline-block;
+  margin-left: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.save-states__name .mods__badge { margin-left: 8px; }
+.mods__badge--ok { color: var(--neon-green, #3ecf8e); border-color: currentColor; }
+.mods__badge--update { color: var(--neon-amber); border-color: currentColor; }
+.mods__details { display: flex; flex-direction: column; gap: 4px; }
+.mods__description { margin: 0; font-size: 12px; white-space: pre-wrap; color: var(--text-secondary); max-height: 160px; overflow-y: auto; }
+.mods__cheats, .mods__variant, .mods__search { display: flex; flex-direction: column; gap: 6px; }
+.mods__variant, .mods__search { padding: 16px 20px; }
+.mods__results { display: flex; flex-direction: column; gap: 6px; }
+.mods__check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); }
+.mods__progress { display: flex; flex-direction: column; gap: 4px; }
+.mods__bar { height: 6px; overflow: hidden; }
+.mods__bar--indeterminate .progress-bar__fill {
+  width: 40%;
+  animation: mods-indeterminate 1.2s ease-in-out infinite;
+}
+@keyframes mods-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+.mods__footer-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mods__bar--indeterminate .progress-bar__fill { animation: none; }
+}
+
+/* ============================================
    SPEEDRUN TIMER (always-on-top window + setup)
    ============================================ */
 .speedrun-timer {

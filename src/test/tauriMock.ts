@@ -134,6 +134,21 @@ export function defaultHandlers(): Record<string, Handler> {
       path: "C:\\RetroArch\\states\\received.state1", file_name: "received.state1", slot: 1, auto: false,
       folder: null, core: null, modified: null, size: 4, thumbnail: null, label: null,
     }),
+    // Switch mod store (mods/mod.rs)
+    mods_overview: () => ({ title_id: null, ryubing_installed: false }),
+    mods_list: () => ({ catalog: [], installed: [], updates: [], catalog_error: null }),
+    mods_search_games: () => [],
+    mods_detail: () => ({
+      id: "x", title_ids: [], name: "", summary: null, author: null, type: "fps", demo: false, source: "github",
+      source_url: null, preview_url: null, updated_at: null, description: "", external: null, github: null,
+    }),
+    mods_install: () => ({ status: "link_only", reason: "", source_url: null }),
+    mods_choose_variant: () => ({ status: "link_only", reason: "", source_url: null }),
+    mods_cancel_install: () => null,
+    mods_set_enabled: () => null,
+    mods_set_cheat: () => null,
+    mods_uninstall: () => null,
+    mods_link_title: () => null,
     launch_emulator: () => "Launched",
     // Tauri plugins
     "plugin:app|version": () => "0.0.0-test",
