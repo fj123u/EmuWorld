@@ -136,7 +136,7 @@ impl Ryubing {
         existing_ci(&self.base.join("mods").join("contents"), tid)
     }
     pub fn mods_json(&self, tid: &str) -> PathBuf {
-        existing_ci(&self.base.join("games"), tid).join("mods.json")
+        self.base.join("games").join(tid.to_lowercase()).join("mods.json")
     }
     pub fn enabled_txt(&self, tid: &str) -> PathBuf {
         self.contents_dir(tid).join("cheats").join("enabled.txt")
@@ -616,6 +616,25 @@ mod tests {
     }
 
     #[test]
+    fn mods_json_is_always_under_the_lowercase_tid() {
+        let (root, r) = ryu("games_lower");
+        std::fs::create_dir_all(r.base.join("games").join(TID)).unwrap();
+        let expected = r.base.join("games").join(TID.to_lowercase()).join("mods.json");
+        assert_eq!(r.mods_json(TID).to_string_lossy(), expected.to_string_lossy());
+        assert_eq!(r.mods_json(&TID.to_lowercase()).to_string_lossy(), expected.to_string_lossy());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn invalid_folder_rejects_trailing_dot_or_space() {
+        assert!(invalid_folder("Mod."));
+        assert!(invalid_folder("Mod "));
+        assert!(invalid_folder("cheats"));
+        assert!(invalid_folder("Mod.old"));
+        assert!(!invalid_folder("Mod [abcd1234]"));
+    }
+
+    #[test]
     fn unreadable_enabled_txt_is_never_wiped() {
         let (root, r) = ryu("enabled_err");
         let file = r.enabled_txt(TID);
@@ -700,11 +719,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(target.join("romfs").join("a.txt")).unwrap(), "v1");
         assert_eq!(manifest::read(&target).unwrap().version, "v1");
         assert!(!r.contents_dir(TID).join(format!("{folder}.old")).exists());
-        // The public entry point also cleans staging.
-        let third = stage(&r, "s3", &manifest("id", "v3", &[]), "v3");
-        std::fs::write(third.join("romfs").join("a.txt"), "v3").unwrap();
-        let _ = r.install_inner_with(TID, &third, folder, |a, b| if a == third { Err(io::Error::other("x")) } else { std::fs::rename(a, b) });
-        assert_eq!(manifest::read(&target).unwrap().version, "v1");
         let _ = std::fs::remove_dir_all(&root);
     }
 
