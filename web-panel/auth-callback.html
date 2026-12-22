@@ -85,20 +85,16 @@
   <div class="card">
     <img class="logo" src="icon.svg" alt="EmuWorld" />
     <h1>Connexion EmuWorld</h1>
-    <p>On transmet ton identification à l'application, tu peux fermer cette fenêtre.</p>
+    <p>On transmet le lien à EmuWorld. Garde l'app ouverte sur ce PC.</p>
     <div class="status" id="status">
       <span class="spinner"></span>Ouverture d'EmuWorld…
     </div>
     <button class="btn" id="retry" style="display:none" onclick="jump()">↻ Réessayer</button>
-    <div id="manual" style="display:none; margin-top: 16px; text-align: left;">
-      <p style="font-size: 12px; margin-bottom: 8px;">Si l'app ne s'ouvre pas, copie ce token et colle-le dans EmuWorld (Réglages → Coller un token) :</p>
-      <button class="btn" id="copy-btn" onclick="copyToken()" style="width:100%; justify-content: center;">📋 Copier le token</button>
-    </div>
   </div>
 
 <script>
   // Read the tokens ONCE, then clear them from the address bar. Reading them
-  // again later (deep link, copy button) used to return an empty string
+  // again later (deep link, Retry button) used to return an empty string
   // because the URL had already been cleared, so the app got no code.
   const TOKENS = (() => {
     const hash = window.location.hash;
@@ -120,11 +116,12 @@
     return 'emuworld://auth-callback' + TOKENS;
   }
 
-  function tryLocalhost(callback) {
-    // HTTP loopback removed for security (tokens were sent in cleartext).
-    // Deep link is the only strategy now.
-    setTimeout(() => { if (callback) callback(false); }, 2000);
-  }
+  // The browser shows its "open EmuWorld?" prompt or switches to the app: the
+  // page loses focus. Nothing happens on a device without EmuWorld (a phone),
+  // and the page must then say so instead of claiming it worked.
+  let handedOver = false;
+  window.addEventListener('blur', () => { handedOver = true; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) handedOver = true; });
 
   function jump() {
     // Handle email confirmation (signup/recovery) — not an OAuth flow
@@ -145,36 +142,25 @@
       return;
     }
 
-    // Strategy 1: Deep link (most reliable on Windows with registered protocol)
-    const deepLink = buildDeepLink();
-    window.location.href = deepLink;
+    // The deep link is the only way back (the HTTP loopback was removed: it
+    // sent the code in cleartext).
+    handedOver = false;
+    document.getElementById('retry').style.display = 'none';
+    window.location.href = buildDeepLink();
 
-    // Strategy 2: Try localhost after short delay (in case deep link didn't work)
     setTimeout(() => {
-      tryLocalhost((success) => {
-        if (!success) {
-          // Show manual fallback
-          document.getElementById('status').innerHTML =
-            '⚠️ Si EmuWorld ne s\'est pas ouvert, clique ci-dessous.';
-          document.getElementById('retry').style.display = 'inline-flex';
-          document.getElementById('manual').style.display = 'block';
-        }
-      });
-    }, 500);
-
-    // Auto-close after 6s if still open
-    setTimeout(() => {
-      document.getElementById('status').innerHTML =
-        '✅ Connecté ! Tu peux fermer cet onglet.';
-      window.close();
+      if (handedOver) {
+        document.getElementById('status').innerHTML =
+          '✅ C\'est transmis à EmuWorld, tu peux fermer cet onglet.';
+        window.close();
+      } else {
+        // The link works only on the PC where the request was made (PKCE).
+        document.getElementById('status').innerHTML =
+          '⚠️ EmuWorld ne s\'est pas ouvert. Ouvre ce lien sur le PC où EmuWorld est installé '
+          + '(celui d\'où tu as fait la demande), puis clique sur Réessayer.';
+        document.getElementById('retry').style.display = 'inline-flex';
+      }
     }, 6000);
-  }
-
-  function copyToken() {
-    const tokens = getTokens();
-    navigator.clipboard.writeText(tokens).then(() => {
-      document.getElementById('copy-btn').textContent = '✓ Copié !';
-    });
   }
 
   jump();
