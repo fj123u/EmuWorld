@@ -19,7 +19,7 @@ pub mod manifest;
 pub mod ryubing;
 pub mod title_id;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -54,6 +54,9 @@ pub struct ModsList {
     pub installed: Vec<InstalledMod>,
     /// Dossiers (`InstalledMod::folder`) pour lesquels une mise à jour existe.
     pub updates: Vec<String>,
+    /// Catalogue injoignable (`network`, `http_<code>`, `unavailable`) : la liste
+    /// ne contient alors que les mods installés, pour pouvoir les gérer hors ligne.
+    pub catalog_error: Option<String>,
 }
 
 /// Résultat d'une installation. `LinkOnly::reason` est un code stable que
@@ -93,28 +96,45 @@ struct Pending {
 
 static PENDING: LazyLock<Mutex<HashMap<String, Pending>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Préparations en cours d'écriture : jamais balayées par `sweep_stale`.
-static IN_FLIGHT: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+/// Compteur par préparation : plusieurs gardes peuvent coexister sans que la
+/// première libérée la rende balayable.
+static IN_FLIGHT: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Un seul appel au catalogue à la fois (limites de débit de l'API).
 static CATALOG: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+/// Une seule écriture à la fois dans les données de Ryubing (`mods.json`,
+/// `enabled.txt`, dossiers des mods, préparation). Pris uniquement dans du code
+/// synchrone (jamais pendant un `.await`). Ordre des verrous : celui-ci, puis
+/// `PENDING`, puis `IN_FLIGHT`.
+static RYUBING_WRITES: Mutex<()> = Mutex::new(());
 
 fn pending_map() -> std::sync::MutexGuard<'static, HashMap<String, Pending>> {
     PENDING.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn in_flight() -> std::sync::MutexGuard<'static, HashSet<String>> {
+fn in_flight() -> std::sync::MutexGuard<'static, HashMap<String, usize>> {
     IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn ryubing_writes() -> std::sync::MutexGuard<'static, ()> {
+    RYUBING_WRITES.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 struct InFlight(String);
 impl InFlight {
     fn new(sid: &str) -> Self {
-        in_flight().insert(sid.to_string());
+        *in_flight().entry(sid.to_string()).or_insert(0) += 1;
         InFlight(sid.to_string())
     }
 }
 impl Drop for InFlight {
     fn drop(&mut self) {
-        in_flight().remove(&self.0);
+        let mut map = in_flight();
+        if let Some(n) = map.get_mut(&self.0) {
+            *n -= 1;
+            if *n == 0 {
+                map.remove(&self.0);
+            }
+        }
     }
 }
 
@@ -175,13 +195,14 @@ fn staging_id_of(ry: &Ryubing, extracted: &Path) -> Result<String, String> {
 /// Restes d'installations interrompues (arrêt de l'app) : ni en attente d'un
 /// choix, ni en cours. Les `uninstall-*` et tout autre dossier sont laissés.
 fn sweep_stale(ry: &Ryubing) {
+    let _writes = ryubing_writes();
     let Ok(rd) = fs::read_dir(ry.staging_dir()) else { return };
     let pending = pending_map();
     let flying = in_flight();
     for entry in rd.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let sid = name.strip_suffix(READY_SUFFIX).unwrap_or(&name);
-        if !valid_staging_id(sid) || pending.contains_key(sid) || flying.contains(sid) {
+        if !valid_staging_id(sid) || pending.contains_key(sid) || flying.contains_key(sid) {
             continue;
         }
         match fs::remove_dir_all(entry.path()) {
@@ -249,17 +270,33 @@ fn base_manifest(d: &ModDetail, tid: &str, version: String) -> Manifest {
     }
 }
 
-/// Écrit le manifeste dans `ready`, installe, puis (GitHub, première
-/// installation seulement) coche les cheats.
+/// Écrit le manifeste dans `ready` et installe. Un mod déjà installé (même
+/// `mod_id`) est remplacé dans **son** dossier, même si son nom a changé sur
+/// la fiche. `check_cheats` (GitHub) : à la première installation tous les
+/// cheats sont cochés ; à une mise à jour seuls les noms nouveaux le sont, les
+/// autres gardent le choix du joueur (report fait par `install_from_staging`).
+/// L'appelant tient `ryubing_writes()`.
 fn install_ready(ry: &Ryubing, tid: &str, ready: &Path, m: Manifest, check_cheats: bool) -> Result<InstallStep, String> {
     manifest::write(ready, &m).map_err(|e| format!("Manifeste non écrit : {e}"))?;
-    let folder = ryubing::folder_name(&m.name, &m.mod_id);
-    let fresh = manifest::read(&ry.contents_dir(tid).join(&folder)).is_none();
+    let previous = ry.installed(tid).into_iter().find(|i| i.manifest.as_ref().is_some_and(|p| p.mod_id == m.mod_id));
+    let folder = match &previous {
+        Some(p) => p.folder.clone(),
+        None => ryubing::folder_name(&m.name, &m.mod_id),
+    };
+    let old_names: Option<Vec<String>> =
+        previous.and_then(|p| p.manifest).map(|pm| pm.cheats.into_iter().map(|c| c.name).collect());
     ry.install_from_staging(tid, ready, &folder)?;
-    if check_cheats && fresh && !m.cheats.is_empty() {
-        let lines: Vec<String> = m.cheats.iter().map(|c| c.enabled_line.clone()).collect();
-        if let Err(e) = ry.set_cheat_lines(tid, &lines, &[]) {
-            push_log("WARN", &format!("Mods : {} installé, cheats non cochés : {e}", m.name));
+    if check_cheats {
+        let lines: Vec<String> = m
+            .cheats
+            .iter()
+            .filter(|c| old_names.as_ref().is_none_or(|old| !old.contains(&c.name)))
+            .map(|c| c.enabled_line.clone())
+            .collect();
+        if !lines.is_empty() {
+            if let Err(e) = ry.set_cheat_lines(tid, &lines, &[]) {
+                push_log("WARN", &format!("Mods : {} installé, cheats non cochés : {e}", m.name));
+            }
         }
     }
     let installed = ry
@@ -345,6 +382,7 @@ pub fn finish_from_extracted(
     variant: Option<&str>,
     previous_variant: Option<&str>,
 ) -> Result<InstallStep, String> {
+    let _writes = ryubing_writes();
     let sid = staging_id_of(ry, extracted)?;
     let result = finish_inner(ry, tid, base, extracted, &sid, variant, previous_variant);
     if !matches!(result, Ok(InstallStep::ChooseVariant { .. })) {
@@ -354,9 +392,13 @@ pub fn finish_from_extracted(
 }
 
 fn take_pending(sid: &str) -> Option<(Pending, InFlight)> {
-    // En cours d'abord, puis retiré de l'attente : jamais balayé entre les deux.
+    // Retiré de l'attente et marqué en cours sous le même verrou (même ordre
+    // que `sweep_stale`) : jamais balayable entre les deux. Un second appel
+    // (double clic, annulation) ne trouve rien et ne touche pas au marquage.
+    let mut pending = pending_map();
+    let p = pending.remove(sid)?;
     let guard = InFlight::new(sid);
-    let p = pending_map().remove(sid)?;
+    drop(pending);
     Some((p, guard))
 }
 
@@ -367,6 +409,7 @@ fn choose_variant_blocking(sid: &str, variant: &str) -> Result<InstallStep, Stri
 }
 
 fn cancel_install_blocking(sid: &str) {
+    let _writes = ryubing_writes();
     if let Some((p, _guard)) = take_pending(sid) {
         cleanup(&Ryubing { base: p.ry_base }, sid);
     }
@@ -481,6 +524,7 @@ fn finish_github(
     builds: &[GithubBuild],
     downloaded: &HashMap<String, PathBuf>,
 ) -> Result<InstallStep, String> {
+    let _writes = ryubing_writes();
     let ready = ready_dir(ry, sid);
     let result = reset_dir(&ready).and_then(|()| {
         let (files, cheats) = github_stage(&ready, builds, downloaded)?;
@@ -505,12 +549,19 @@ fn emuworld_mod(ry: &Ryubing, tid: &str, folder: &str) -> Result<(PathBuf, Manif
 }
 
 fn set_enabled_in(ry: &Ryubing, tid: &str, folder: &str, enabled: bool) -> Result<(), String> {
+    let _writes = ryubing_writes();
     let (dir, m) = emuworld_mod(ry, tid, folder)?;
     ry.set_mod_enabled(tid, &dir, &m.name, enabled).map_err(|e| e.to_string())
 }
 
+fn uninstall_in(ry: &Ryubing, tid: &str, folder: &str) -> Result<(), String> {
+    let _writes = ryubing_writes();
+    ry.uninstall(tid, folder)
+}
+
 /// Coche ou décoche toutes les lignes du cheat `cheat` (une par build).
 fn set_cheat_in(ry: &Ryubing, tid: &str, folder: &str, cheat: &str, enabled: bool) -> Result<(), String> {
+    let _writes = ryubing_writes();
     let (_, m) = emuworld_mod(ry, tid, folder)?;
     let lines: Vec<String> = m.cheats.iter().filter(|c| c.name == cheat).map(|c| c.enabled_line.clone()).collect();
     if lines.is_empty() {
@@ -566,14 +617,21 @@ fn describe_step(s: &InstallStep) -> String {
     }
 }
 
+/// À l'ouverture de la fenêtre : balaie les préparations abandonnées
+/// (ni en attente d'un choix, ni en cours).
+fn overview_for(ry: Option<&Ryubing>, title_id: Option<String>) -> ModsOverview {
+    if let Some(ry) = ry {
+        sweep_stale(ry);
+    }
+    ModsOverview { title_id, ryubing_installed: ry.is_some() }
+}
+
 #[tauri::command]
 pub async fn mods_overview(rom_path: String, rom_name: String) -> ModsOverview {
     push_log("INFO", &format!("Mods : ouverture pour {rom_name}"));
     let overview = blocking(move || {
-        Ok(ModsOverview {
-            title_id: title_id::for_rom(&rom_path, &rom_name, &title_id::load_links()),
-            ryubing_installed: locate_ryubing().is_some(),
-        })
+        let tid = title_id::for_rom(&rom_path, &rom_name, &title_id::load_links());
+        Ok(overview_for(locate_ryubing().as_ref(), tid))
     })
     .await
     .unwrap_or(ModsOverview { title_id: None, ryubing_installed: false });
@@ -614,6 +672,49 @@ pub async fn mods_search_games(query: String) -> Result<Vec<CatalogGame>, String
     result
 }
 
+/// Code stable d'une erreur du catalogue (messages de `catalog::get_json`).
+fn catalog_error_code(e: &str) -> String {
+    if e.starts_with("catalogue injoignable") {
+        return "network".into();
+    }
+    match e.strip_prefix("catalogue HTTP ") {
+        Some(code) if !code.is_empty() && code.bytes().all(|b| b.is_ascii_digit()) => format!("http_{code}"),
+        _ => "unavailable".into(),
+    }
+}
+
+/// Assemble la liste : catalogue sans les démos, puis une fiche par mod
+/// EmuWorld installé, l'une après l'autre. Catalogue en erreur → mods
+/// installés seulement, sans vérification de mise à jour.
+async fn list_with<LF, D, DF>(installed: Vec<InstalledMod>, list: LF, mut detail: D) -> ModsList
+where
+    LF: std::future::Future<Output = Result<Vec<ModSummary>, String>>,
+    D: FnMut(String) -> DF,
+    DF: std::future::Future<Output = Result<ModDetail, String>>,
+{
+    let catalog: Vec<ModSummary> = match list.await {
+        Ok(c) => c.into_iter().filter(|m| !m.demo).collect(),
+        Err(e) => {
+            let code = catalog_error_code(&e);
+            push_log("WARN", &format!("Mods : catalogue indisponible ({code}), mods installés seulement"));
+            return ModsList { catalog: vec![], installed, updates: vec![], catalog_error: Some(code) };
+        }
+    };
+    let mut updates = Vec::new();
+    for m in &installed {
+        let Some(man) = &m.manifest else { continue };
+        match detail(man.mod_id.clone()).await {
+            Ok(d) => {
+                if manifest::update_available(man, &d) {
+                    updates.push(m.folder.clone());
+                }
+            }
+            Err(e) => push_log("WARN", &format!("Mods : mise à jour de {} non vérifiée : {e}", m.folder)),
+        }
+    }
+    ModsList { catalog, installed, updates, catalog_error: None }
+}
+
 async fn list_inner(title_id: &str) -> Result<ModsList, String> {
     let tid = checked_tid(title_id)?;
     let installed = match locate_ryubing() {
@@ -624,20 +725,7 @@ async fn list_inner(title_id: &str) -> Result<ModsList, String> {
         None => vec![],
     };
     let _catalog = CATALOG.lock().await;
-    let catalog: Vec<ModSummary> = catalog::mods_for_title(&tid).await?.into_iter().filter(|m| !m.demo).collect();
-    let mut updates = Vec::new();
-    for m in &installed {
-        let Some(man) = &m.manifest else { continue };
-        match catalog::detail(&man.mod_id).await {
-            Ok(d) => {
-                if manifest::update_available(man, &d) {
-                    updates.push(m.folder.clone());
-                }
-            }
-            Err(e) => push_log("WARN", &format!("Mods : mise à jour de {} non vérifiée : {e}", m.folder)),
-        }
-    }
-    Ok(ModsList { catalog, installed, updates })
+    Ok(list_with(installed, catalog::mods_for_title(&tid), |id| async move { catalog::detail(&id).await }).await)
 }
 
 #[tauri::command]
@@ -645,7 +733,13 @@ pub async fn mods_list(title_id: String) -> Result<ModsList, String> {
     push_log("INFO", &format!("Mods : liste pour {title_id}"));
     let result = list_inner(&title_id).await;
     log_action(&format!("Mods : liste {title_id}"), &result, |l| {
-        format!("{} au catalogue, {} installé(s), {} mise(s) à jour", l.catalog.len(), l.installed.len(), l.updates.len())
+        format!(
+            "{} au catalogue, {} installé(s), {} mise(s) à jour{}",
+            l.catalog.len(),
+            l.installed.len(),
+            l.updates.len(),
+            l.catalog_error.as_deref().map(|c| format!(", catalogue indisponible ({c})")).unwrap_or_default()
+        )
     });
     result
 }
@@ -774,20 +868,17 @@ async fn install(title_id: &str, mod_id: &str, file_id: Option<u64>, app: &tauri
         catalog::detail(mod_id).await?
     };
     *label = d.summary.name.clone();
-    if !d.summary.title_ids.is_empty() && !d.summary.title_ids.iter().any(|t| t.eq_ignore_ascii_case(&tid)) {
-        return Err("Ce mod est pour un autre jeu".into());
-    }
+    check_title(&d, &tid)?;
     let route = match install_route(&d) {
         Ok(r) => r,
         Err(step) => return Ok(step),
     };
-    sweep_stale(&ry);
-    let previous_variant = ry
-        .installed(&tid)
-        .into_iter()
-        .filter_map(|m| m.manifest)
-        .find(|m| m.mod_id == d.summary.id)
-        .and_then(|m| m.variant);
+    let (ry2, tid2, mod_id2) = (Ryubing { base: ry.base.clone() }, tid.clone(), d.summary.id.clone());
+    let previous_variant = blocking(move || {
+        sweep_stale(&ry2);
+        Ok(ry2.installed(&tid2).into_iter().filter_map(|m| m.manifest).find(|m| m.mod_id == mod_id2).and_then(|m| m.variant))
+    })
+    .await?;
     let sid = new_staging_id(&d.summary.id);
     let _flight = InFlight::new(&sid);
     emit(app, &d.summary.id, "download", 0, 0);
@@ -796,9 +887,23 @@ async fn install(title_id: &str, mod_id: &str, file_id: Option<u64>, app: &tauri
         Route::GameBanana => install_gamebanana(&ry, &tid, &d, file_id, &sid, previous_variant, app).await,
     };
     if !matches!(result, Ok(InstallStep::ChooseVariant { .. })) {
-        cleanup(&ry, &sid);
+        let (ry2, sid2) = (Ryubing { base: ry.base.clone() }, sid.clone());
+        let _ = blocking(move || {
+            cleanup(&ry2, &sid2);
+            Ok(())
+        })
+        .await;
     }
     result
+}
+
+/// Refuse un mod dont la fiche ne cite pas ce jeu (liste vide : accepté).
+fn check_title(d: &ModDetail, tid: &str) -> Result<(), String> {
+    if d.summary.title_ids.is_empty() || d.summary.title_ids.iter().any(|t| t.eq_ignore_ascii_case(tid)) {
+        Ok(())
+    } else {
+        Err("Ce mod est pour un autre jeu".into())
+    }
 }
 
 #[tauri::command]
@@ -852,7 +957,7 @@ pub async fn mods_set_cheat(title_id: String, folder: String, cheat: String, ena
 pub async fn mods_uninstall(title_id: String, folder: String) -> Result<(), String> {
     push_log("INFO", &format!("Mods : désinstallation de {folder} ({title_id})"));
     let label = format!("Mods : désinstaller {folder}");
-    let result = blocking(move || require_ryubing()?.uninstall(&checked_tid(&title_id)?, &folder)).await;
+    let result = blocking(move || uninstall_in(&require_ryubing()?, &checked_tid(&title_id)?, &folder)).await;
     log_action(&label, &result, |_| "ok".into());
     result
 }
@@ -1260,5 +1365,190 @@ mod tests {
         assert_eq!(mario.len(), 1);
         assert_eq!(mario[0].name, "Mario");
         assert!(filter_games(games, "   ").is_empty());
+    }
+
+    #[test]
+    fn update_after_rename_replaces_the_same_folder() {
+        let (root, ry) = ryu("rename");
+        let (_, x) = extracted(&ry, &[("romfs/a.txt", "v1")]);
+        let first = installed_of(finish_from_extracted(&ry, TID, gb_base(), &x, None, None).unwrap());
+        set_enabled_in(&ry, TID, &first.folder, false).unwrap();
+        let mut renamed = gb_base();
+        renamed.name = "Big Mod v2".into();
+        renamed.version = "2-fedcba9876543210".into();
+        let (_, x) = extracted(&ry, &[("romfs/a.txt", "v2")]);
+        let second = installed_of(finish_from_extracted(&ry, TID, renamed, &x, None, None).unwrap());
+        assert_eq!(second.folder, first.folder);
+        assert_eq!(ry.installed(TID).len(), 1, "{:?}", ry.installed(TID).iter().map(|m| m.folder.clone()).collect::<Vec<_>>());
+        let dir = ry.contents_dir(TID).join(&second.folder);
+        assert_eq!(fs::read_to_string(dir.join("romfs").join("a.txt")).unwrap(), "v2");
+        assert_eq!(second.name, "Big Mod v2");
+        assert!(!second.enabled, "l'état désactivé doit rester");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn concurrent_cheat_toggles_are_not_lost() {
+        let (root, ry) = ryu("concurrent_cheats");
+        let cheats = "[A]\n04000000 00000000 00000001\n[B]\n04000000 00000004 00000002\n";
+        let (_, x) = extracted(&ry, &[("cheats/0123456789ABCDEF.txt", cheats)]);
+        let folder = installed_of(finish_from_extracted(&ry, TID, gb_base(), &x, None, None).unwrap()).folder;
+        for round in 0..40 {
+            set_cheat_in(&ry, TID, &folder, "A", false).unwrap();
+            set_cheat_in(&ry, TID, &folder, "B", false).unwrap();
+            let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let handles: Vec<_> = ["A", "B"]
+                .into_iter()
+                .map(|c| {
+                    let (b, base, folder) = (barrier.clone(), ry.base.clone(), folder.clone());
+                    std::thread::spawn(move || {
+                        let ry = Ryubing { base };
+                        b.wait();
+                        set_cheat_in(&ry, TID, &folder, c, true)
+                    })
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap().unwrap();
+            }
+            let text = fs::read_to_string(ry.enabled_txt(TID)).unwrap();
+            assert!(
+                text.contains("0123456789ABCDEF-<A Cheat>") && text.contains("0123456789ABCDEF-<B Cheat>"),
+                "tour {round} : un cheat coché a été perdu : {text:?}"
+            );
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn github_update_carries_cheats_by_name_and_checks_new_ones() {
+        let (root, ry) = ryu("gh_update_cheats");
+        let d = detail(include_str!("testdata/detail_github_cheat.json"));
+        let meta = d.github.clone().unwrap();
+        let text = "[30 FPS]\n04000000 00000000 00000001\n[60 FPS]\n04000000 00000000 00000002\n[Inf HP]\n04000000 00000000 00000003\n";
+        write_tree(&root.join("dl"), &[("all", text)]);
+        let file = root.join("dl").join("all");
+        let with = |extra: &[(&str, &str)]| -> (Vec<GithubBuild>, HashMap<String, PathBuf>) {
+            let mut v = meta.builds.clone();
+            for (id, tag) in extra {
+                let j = format!(r#"[{{"id":"{id}","download":{{"path":"p-{id}","size_bytes":1,"sha256":"00","kind":"cheat","tag":"{tag}"}}}}]"#);
+                v.push(builds(&j).remove(0));
+            }
+            let map = v.iter().map(|b| (b.download.as_ref().unwrap().path.clone(), file.clone())).collect();
+            (v, map)
+        };
+        let base = base_manifest(&d, TID, "v1".into());
+        let install = |bs: (Vec<GithubBuild>, HashMap<String, PathBuf>)| {
+            installed_of(finish_github(&ry, TID, base.clone(), &new_staging_id("gh"), &bs.0, &bs.1).unwrap())
+        };
+        let lines = || fs::read_to_string(ry.enabled_txt(TID)).unwrap_or_default();
+        let first = install(with(&[]));
+
+        // « 30 FPS » encore coché : ses deux builds le restent ; « 60 FPS » est nouveau → coché.
+        install(with(&[("1234567890ABCDEF", "60 FPS")]));
+        let l = lines();
+        assert!(l.contains("03FE981064A8E44F-<30 FPS Cheat>"), "{l:?}");
+        assert!(l.contains("D02CD50295124A48-<30 FPS Cheat>"), "{l:?}");
+        assert!(l.contains("1234567890ABCDEF-<60 FPS Cheat>"), "{l:?}");
+
+        // Décochés par le joueur : ils le restent ; seul le nouveau « Inf HP » est coché.
+        set_cheat_in(&ry, TID, &first.folder, "30 FPS", false).unwrap();
+        set_cheat_in(&ry, TID, &first.folder, "60 FPS", false).unwrap();
+        let after = install(with(&[("1234567890ABCDEF", "60 FPS"), ("ABCDEF1234567890", "Inf HP")]));
+        let state: Vec<(String, bool)> = after.cheats.iter().map(|c| (c.name.clone(), c.enabled)).collect();
+        assert_eq!(
+            state,
+            vec![("30 FPS".to_string(), false), ("60 FPS".to_string(), false), ("Inf HP".to_string(), true)]
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn rt() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    #[test]
+    fn mods_list_without_catalog_keeps_installed_mods() {
+        let (root, ry) = ryu("list_offline");
+        let (_, x) = extracted(&ry, &[("romfs/a.txt", "a")]);
+        let folder = installed_of(finish_from_extracted(&ry, TID, gb_base(), &x, None, None).unwrap()).folder;
+        let installed = ry.installed(TID);
+
+        // Catalogue injoignable : les mods installés restent, aucune fiche demandée.
+        let mut calls = 0;
+        let list = rt().block_on(list_with(
+            installed.clone(),
+            async { Err::<Vec<ModSummary>, String>("catalogue injoignable (dns)".into()) },
+            |_| {
+                calls += 1;
+                async { Err::<ModDetail, String>("x".into()) }
+            },
+        ));
+        assert_eq!(list.catalog_error.as_deref(), Some("network"));
+        assert!(list.catalog.is_empty());
+        assert_eq!(list.installed.len(), 1);
+        assert!(list.updates.is_empty());
+        assert_eq!(calls, 0);
+
+        // Catalogue joignable : démos retirées, mise à jour détectée (le fichier 1 n'est plus sur la fiche).
+        let summaries: Vec<ModSummary> =
+            serde_json::from_str(r#"[{"id":"a","name":"A"},{"id":"b","name":"B","demo":true}]"#).unwrap();
+        let list = rt().block_on(list_with(installed.clone(), async { Ok(summaries.clone()) }, |id| {
+            assert_eq!(id, "gb-1");
+            async { Ok(detail(include_str!("testdata/detail_gamebanana.json"))) }
+        }));
+        assert!(list.catalog_error.is_none());
+        assert_eq!(list.catalog.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["a"]);
+        assert_eq!(list.updates, vec![folder.clone()]);
+
+        // Une fiche en erreur : ignorée, pas fatale.
+        let list = rt().block_on(list_with(installed, async { Ok(summaries) }, |_| async {
+            Err::<ModDetail, String>("catalogue HTTP 503".into())
+        }));
+        assert!(list.catalog_error.is_none());
+        assert!(list.updates.is_empty());
+
+        assert_eq!(catalog_error_code("catalogue injoignable (timeout)"), "network");
+        assert_eq!(catalog_error_code("catalogue HTTP 503"), "http_503");
+        assert_eq!(catalog_error_code("réponse du catalogue illisible (eof)"), "unavailable");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_second_take_of_a_pending_choice_keeps_it_in_flight() {
+        let (root, ry) = ryu("take_twice");
+        let (sid, x) = extracted(&ry, &[("A/romfs/a.txt", "a"), ("B/romfs/a.txt", "b")]);
+        assert!(matches!(finish_from_extracted(&ry, TID, gb_base(), &x, None, None), Ok(InstallStep::ChooseVariant { .. })));
+        let first = take_pending(&sid).unwrap();
+        assert!(take_pending(&sid).is_none());
+        sweep_stale(&ry);
+        assert!(x.is_dir(), "préparation en cours supprimée par le balayage");
+        drop(first);
+        sweep_stale(&ry);
+        assert!(!work_dir(&ry, &sid).exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn mods_for_another_game_are_refused() {
+        let d = detail(include_str!("testdata/detail_github_cheat.json"));
+        assert!(check_title(&d, "0100a5c00d162000").is_ok());
+        assert!(check_title(&d, TID).is_ok());
+        assert!(check_title(&d, "0100000000010000").is_err());
+        assert!(check_title(&detail(r#"{"id":"x","name":"N"}"#), TID).is_ok());
+    }
+
+    #[test]
+    fn opening_the_window_sweeps_abandoned_staging() {
+        let (root, ry) = ryu("overview");
+        for name in ["install-old-9", "install-old-9-ready", "uninstall-1-2"] {
+            fs::create_dir_all(ry.staging_dir().join(name)).unwrap();
+        }
+        let ov = overview_for(Some(&ry), Some(TID.into()));
+        assert!(ov.ryubing_installed);
+        assert_eq!(ov.title_id.as_deref(), Some(TID));
+        assert_eq!(staging_entries(&ry), vec!["uninstall-1-2".to_string()]);
+        assert!(!overview_for(None, None).ryubing_installed);
+        let _ = fs::remove_dir_all(&root);
     }
 }

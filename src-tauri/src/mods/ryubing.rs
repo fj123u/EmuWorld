@@ -5,7 +5,7 @@
 //! `mods_json(tid)`, `enabled_txt(tid)` et `staging_dir()`, et jamais à un
 //! dossier sans manifeste EmuWorld.
 
-use super::manifest::{self, Manifest};
+use super::manifest::{self, CheatEntry, Manifest};
 use crate::push_log;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -385,16 +385,17 @@ impl Ryubing {
 
         if let Some(pm) = previous {
             // `mods.json` est indexé par chemin, inchangé : l'état enabled reste.
-            // Les cheats cochés le restent si le nouveau mod les propose encore.
+            // Les cheats cochés le restent, par nom : toutes les lignes du
+            // nouveau mod portant ce nom (une par build) sont cochées.
             let carried = enabled_lines(&self.enabled_txt(tid)).and_then(|lines| {
-                let mut add = vec![];
-                let mut remove = vec![];
-                for c in pm.cheats.iter().filter(|c| lines.contains(&c.enabled_line)) {
-                    remove.push(c.enabled_line.clone());
-                    if let Some(n) = new_manifest.cheats.iter().find(|n| n.name == c.name) {
-                        add.push(n.enabled_line.clone());
-                    }
-                }
+                let ticked: Vec<&CheatEntry> = pm.cheats.iter().filter(|c| lines.contains(&c.enabled_line)).collect();
+                let remove: Vec<String> = ticked.iter().map(|c| c.enabled_line.clone()).collect();
+                let add: Vec<String> = new_manifest
+                    .cheats
+                    .iter()
+                    .filter(|n| ticked.iter().any(|c| c.name == n.name))
+                    .map(|n| n.enabled_line.clone())
+                    .collect();
                 self.set_cheat_lines(tid, &add, &remove)
             });
             if let Err(e) = carried {
