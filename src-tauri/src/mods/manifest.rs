@@ -2,7 +2,7 @@
 //! (on ne touche jamais à un dossier sans manifeste), se souvient de ce qui a
 //! été installé et détecte les mises à jour.
 
-use super::catalog::{GithubMeta, ModDetail};
+use super::catalog::{GbFile, GithubMeta, ModDetail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -33,6 +33,10 @@ pub struct Manifest {
     pub file_name: Option<String>,
     #[serde(default)]
     pub file_uploaded_at: Option<String>,
+    /// GameBanana : date du fichier le plus récent de la fiche à l'installation.
+    /// Un fichier plus récent que celle-ci donne le badge de mise à jour.
+    #[serde(default)]
+    pub page_newest_uploaded_at: Option<String>,
     #[serde(default)]
     pub variant: Option<String>,
     #[serde(default)]
@@ -89,7 +93,18 @@ fn instant(s: &Option<String>) -> Option<chrono::DateTime<chrono::FixedOffset>> 
     chrono::DateTime::parse_from_rfc3339(s.as_deref()?).ok()
 }
 
-/// Une mise à jour existe-t-elle ? Source différente → `false`.
+/// Date (`uploaded_at`) du fichier le plus récent d'une fiche GameBanana.
+pub fn newest_upload(files: &[GbFile]) -> Option<String> {
+    files
+        .iter()
+        .filter_map(|f| instant(&f.uploaded_at).map(|t| (t, f.uploaded_at.clone())))
+        .max_by_key(|(t, _)| *t)
+        .and_then(|(_, s)| s)
+}
+
+/// Une mise à jour existe-t-elle ? Source différente → `false`. GameBanana :
+/// fichier installé retiré de la fiche, ou fichier plus récent que le plus
+/// récent vu à l'installation (`page_newest_uploaded_at`).
 pub fn update_available(m: &Manifest, d: &ModDetail) -> bool {
     match m.source.as_str() {
         "github" => d.github.as_ref().is_some_and(|g| github_version(g) != m.version),
@@ -99,8 +114,12 @@ pub fn update_available(m: &Manifest, d: &ModDetail) -> bool {
             if !ext.files.iter().any(|f| f.id == file_id) {
                 return true;
             }
-            let Some(installed) = instant(&m.file_uploaded_at) else { return false };
-            ext.files.iter().any(|f| instant(&f.uploaded_at).is_some_and(|t| t > installed))
+            // Comparé au fichier le plus récent vu sur la fiche à l'installation :
+            // un fichier plus ancien choisi exprès ne donne pas de badge permanent.
+            // Ancien manifeste sans cette date : la date du fichier installé.
+            let since = instant(&m.page_newest_uploaded_at).or_else(|| instant(&m.file_uploaded_at));
+            let Some(since) = since else { return false };
+            ext.files.iter().any(|f| instant(&f.uploaded_at).is_some_and(|t| t > since))
         }
         _ => false,
     }
@@ -128,6 +147,7 @@ mod tests {
             file_id: None,
             file_name: None,
             file_uploaded_at: None,
+            page_newest_uploaded_at: None,
             variant: None,
             cheats: vec![CheatEntry { name: "30 FPS".into(), enabled_line: "03FE981064A8E44F-<30 FPS Cheat>".into() }],
             installed_at: "2026-12-21T10:00:00Z".into(),
@@ -198,6 +218,44 @@ mod tests {
         // Dates absentes ou illisibles : pas de faux badge.
         assert!(!update_available(&gb_manifest(1846602, None), &gb()));
         assert!(!update_available(&gb_manifest(1846602, Some("pas une date")), &gb()));
+    }
+
+    /// Fiche à deux fichiers : 30 FPS (janvier) et 60 FPS (juin).
+    fn gb_two_files() -> ModDetail {
+        let mut d = gb();
+        let f = d.external.as_ref().unwrap().files[0].clone();
+        let at = |id: u64, name: &str, date: &str| GbFile { id, name: name.into(), uploaded_at: Some(date.into()), ..f.clone() };
+        d.external.as_mut().unwrap().files =
+            vec![at(1, "30fps.zip", "2026-01-01T00:00:00Z"), at(2, "60fps.zip", "2026-06-01T00:00:00Z")];
+        d
+    }
+
+    #[test]
+    fn newest_upload_is_the_latest_date_of_the_page() {
+        let d = gb_two_files();
+        assert_eq!(newest_upload(&d.external.as_ref().unwrap().files).as_deref(), Some("2026-06-01T00:00:00Z"));
+        assert_eq!(newest_upload(&[]), None);
+    }
+
+    #[test]
+    fn gamebanana_older_alternative_file_picked_on_purpose_has_no_badge() {
+        let d = gb_two_files();
+        let mut m = gb_manifest(1, Some("2026-01-01T00:00:00Z"));
+        m.page_newest_uploaded_at = Some("2026-06-01T00:00:00Z".into());
+        assert!(!update_available(&m, &d));
+
+        // Un fichier ajouté ensuite, plus récent que tout ce qui était sur la fiche : badge.
+        let mut later = d.clone();
+        let mut f = later.external.as_ref().unwrap().files[1].clone();
+        f.id = 3;
+        f.uploaded_at = Some("2026-09-01T00:00:00Z".into());
+        later.external.as_mut().unwrap().files.push(f);
+        assert!(update_available(&m, &later));
+
+        // Le fichier installé a disparu de la fiche : badge.
+        let mut gone = d.clone();
+        gone.external.as_mut().unwrap().files.remove(0);
+        assert!(update_available(&m, &gone));
     }
 
     #[test]

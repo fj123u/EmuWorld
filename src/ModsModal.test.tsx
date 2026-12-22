@@ -25,7 +25,7 @@ const detail = (over: Record<string, unknown> = {}) => ({
 });
 const manifest = (over: Record<string, unknown> = {}) => ({
   source: "github", mod_id: "m1", title_id: TID, name: "60 FPS", author: "Léo", source_url: "https://github.com/leo/fps",
-  version: "abc", file_id: null, file_name: null, file_uploaded_at: null, variant: null, cheats: [],
+  version: "abc", file_id: null, file_name: null, file_uploaded_at: null, page_newest_uploaded_at: null, variant: null, cheats: [],
   installed_at: "2026-12-01T10:00:00Z", files: [], ...over,
 });
 const installedMod = (over: Record<string, unknown> = {}) => ({
@@ -171,6 +171,49 @@ describe("Mods window", () => {
       fireEvent.click(main);
     });
     expect(backend.calls.find((c) => c.cmd === "plugin:opener|open_url")?.args).toMatchObject({ url: "https://github.com/leo/fps" });
+  });
+
+  it("unknown_source_has_no_install_button_and_opens_the_source", async () => {
+    const { backend } = renderModal({
+      mods_list: () => list({ catalog: [summary({ source: "newsource", source_url: "https://example.org/mod" })] }),
+    });
+    await screen.findByText("60 FPS");
+    expect(screen.queryByRole("button", { name: "Installer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Voir la source/ })).toBeNull();
+    const main = screen.getByRole("button", { name: "Ouvrir la page source" });
+    expect(main.className).toContain("btn--primary");
+    await act(async () => {
+      fireEvent.click(main);
+    });
+    expect(backend.calls.find((c) => c.cmd === "plugin:opener|open_url")?.args).toMatchObject({ url: "https://example.org/mod" });
+    expect(backend.count("mods_install")).toBe(0);
+  });
+
+  it("opener_fallback_only_opens_https_links", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const { backend } = renderModal({
+      mods_list: () => list({
+        catalog: [
+          summary({ source_url: "javascript:alert(1)" }),
+          summary({ id: "m2", name: "Autre", source_url: "https://github.com/leo/other" }),
+        ],
+      }),
+      "plugin:opener|open_url": () => { throw new Error("hors du scope"); },
+    });
+    await screen.findByText("Autre");
+    const [bad, good] = screen.getAllByRole("button", { name: /Voir la source/ });
+    await act(async () => {
+      fireEvent.click(bad);
+    });
+    await waitFor(() => expect(backend.count("plugin:opener|open_url")).toBe(1));
+    await act(async () => {});
+    expect(open).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(good);
+    });
+    await waitFor(() => expect(open).toHaveBeenCalledWith("https://github.com/leo/other", "_blank"));
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
   });
 
   it("link_only_with_an_unknown_reason_falls_back_to_a_generic_message", async () => {

@@ -73,9 +73,23 @@ interface Progress {
 
 const CATALOG_URL = "https://lichii-mod-api.pages.dev/";
 
-const openExternal = (url: string) => {
-  openUrl(url).catch(() => window.open(url, "_blank"));
+const isHttps = (url: string) => {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
 };
+
+/** Opens a catalog link; the browser fallback only ever takes https links. */
+const openExternal = (url: string) => {
+  openUrl(url).catch(() => {
+    if (isHttps(url)) window.open(url, "_blank");
+  });
+};
+
+/** Sources EmuWorld knows how to install; any other one only gets its link. */
+const INSTALLABLE_SOURCES = ["github", "gamebanana"];
 
 /** File to preselect: the newest, or the installed one when nothing newer exists. */
 export function pickFile(files: GbFile[], installed?: Manifest | null): number | null {
@@ -598,8 +612,10 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
           ) : (
             shown.map((m) => {
               const isInstalled = installedIds.has(m.id);
+              const installable = INSTALLABLE_SOURCES.includes(m.source);
               const lo = linkOnly[m.id];
               const src = lo?.source_url ?? m.source_url;
+              const linkIsMain = !!src && (!!lo || !installable);
               return (
                 <div key={m.id} className="save-states__item mods__item mods__card">
                   <div className="save-states__thumb mods__thumb">
@@ -621,12 +637,12 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
                     {progressBar(m.id)}
                   </div>
                   <div className="save-states__actions">
-                    {lo && src ? (
+                    {linkIsMain && src ? (
                       <button className="btn btn--primary btn--sm gamepad-nav-item" onClick={() => openExternal(src)}>
                         <ExternalLink size={12} /> {t("mods.openSource")}
                       </button>
                     ) : (
-                      !isInstalled && busy !== m.id && (
+                      installable && !isInstalled && busy !== m.id && (
                         <button className="btn btn--primary btn--sm gamepad-nav-item" disabled={busy !== null} onClick={() => startInstall(m)}>
                           <Download size={12} /> {t(picking === m.id ? "mods.installFile" : "mods.install")}
                         </button>
@@ -635,7 +651,7 @@ export function ModsModal({ rom, t, onClose, onOpenEmulators, onNotify }: Props)
                     <button className="btn btn--ghost btn--sm gamepad-nav-item" onClick={() => toggleDetails(m.id)}>
                       {open === m.id ? t("mods.hideDetails") : t("mods.details")}
                     </button>
-                    {!lo && sourceLink(m.source_url)}
+                    {!linkIsMain && sourceLink(m.source_url)}
                   </div>
                 </div>
               );

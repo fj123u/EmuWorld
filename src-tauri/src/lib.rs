@@ -8769,13 +8769,13 @@ mod tests {
         let tid = "0100a5c00d162000";
         write(previous.join("Ryujinx.exe"), "old program");
         write(previous.join("portable").join("mods").join("contents").join(tid).join("Mod").join("romfs").join("a.txt"), "mod file");
-        write(previous.join("portable").join("games").join(tid).join("mods.json"), "{\"Mods\":[]}");
+        write(previous.join("portable").join("games").join(tid).join("mods.json"), "{\"mods\":[]}");
         write(updated.join("Ryujinx.exe"), "new program");
 
         carry_over_user_files(&previous, &updated, "Ryujinx.exe").unwrap();
         let read = |p: PathBuf| std::fs::read_to_string(p).unwrap();
         assert_eq!(read(updated.join("portable").join("mods").join("contents").join(tid).join("Mod").join("romfs").join("a.txt")), "mod file");
-        assert_eq!(read(updated.join("portable").join("games").join(tid).join("mods.json")), "{\"Mods\":[]}");
+        assert_eq!(read(updated.join("portable").join("games").join(tid).join("mods.json")), "{\"mods\":[]}");
         assert_eq!(read(updated.join("Ryujinx.exe")), "new program");
         let _ = std::fs::remove_dir_all(&root);
     }

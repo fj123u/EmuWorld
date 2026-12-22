@@ -143,6 +143,34 @@ impl Ryubing {
         self.base.join(".emuworld-staging")
     }
 
+    /// Nouveau dossier `uninstall-<pid>-<nanos>-<n>` de la préparation (même
+    /// volume que les mods) : ce qui y est renommé n'est plus vu par Ryubing.
+    fn trash_path(&self) -> Result<PathBuf, String> {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let staging = self.staging_dir();
+        fs::create_dir_all(&staging).map_err(|e| format!("Dossier de préparation non créé : {e}"))?;
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(staging.join(format!("uninstall-{}-{nanos}-{n}", std::process::id())))
+    }
+
+    /// Retire `dir` des mods en un renommage vers la préparation, puis le
+    /// supprime là-bas. `Err` seulement s'il est resté dans les mods ; une
+    /// suppression ratée laisse un dossier que Ryubing ne voit pas.
+    fn discard(
+        &self,
+        dir: &Path,
+        rename: &impl Fn(&Path, &Path) -> io::Result<()>,
+        remove: &impl Fn(&Path) -> io::Result<()>,
+    ) -> Result<(), String> {
+        let trash = self.trash_path()?;
+        rename(dir, &trash).map_err(|e| format!("{} non retiré des mods : {e}", dir.display()))?;
+        if let Err(e) = remove(&trash) {
+            push_log("WARN", &format!("Mods Ryubing : {} non supprimé (hors des mods) : {e}", trash.display()));
+        }
+        Ok(())
+    }
+
     /// Active ou désactive un mod dans `mods.json`, en gardant les autres
     /// entrées et les champs inconnus. Un fichier illisible n'est jamais écrasé.
     pub fn set_mod_enabled(&self, tid: &str, mod_dir: &Path, name: &str, enabled: bool) -> io::Result<()> {
@@ -316,10 +344,17 @@ impl Ryubing {
     }
 
     fn install_inner(&self, tid: &str, staged: &Path, folder: &str) -> Result<PathBuf, String> {
-        self.install_inner_with(tid, staged, folder, |a, b| fs::rename(a, b))
+        self.install_inner_with(tid, staged, folder, |a, b| fs::rename(a, b), |p| fs::remove_dir_all(p))
     }
 
-    fn install_inner_with(&self, tid: &str, staged: &Path, folder: &str, rename: impl Fn(&Path, &Path) -> io::Result<()>) -> Result<PathBuf, String> {
+    fn install_inner_with(
+        &self,
+        tid: &str,
+        staged: &Path,
+        folder: &str,
+        rename: impl Fn(&Path, &Path) -> io::Result<()>,
+        remove: impl Fn(&Path) -> io::Result<()>,
+    ) -> Result<PathBuf, String> {
         if invalid_tid(tid) {
             return Err("Title ID invalide".into());
         }
@@ -358,7 +393,7 @@ impl Ryubing {
         let previous = match (target_manifest, old_manifest) {
             (Some(pm), Some(_)) => {
                 // Reste d'une mise à jour interrompue après coup : la cible est intacte.
-                fs::remove_dir_all(&old).map_err(|e| format!("Ancien dossier {folder}.old non supprimé : {e}"))?;
+                self.discard(&old, &rename, &remove).map_err(|e| format!("Ancien dossier {folder}.old : {e}"))?;
                 Some(pm)
             }
             (Some(pm), None) => Some(pm),
@@ -401,8 +436,13 @@ impl Ryubing {
             if let Err(e) = carried {
                 push_log("WARN", &format!("Mods Ryubing : cheats activés non reportés : {e}"));
             }
-            if let Err(e) = fs::remove_dir_all(&old) {
-                push_log("WARN", &format!("Mods Ryubing : {} non supprimé : {e}", old.display()));
+            // Jamais supprimé sur place : une copie restée dans les mods serait
+            // chargée par Ryubing (active par défaut) et cachée par EmuWorld.
+            if let Err(e) = self.discard(&old, &rename, &remove) {
+                push_log("WARN", &format!("Mods Ryubing : {e} ; nouvel essai sur place"));
+                if let Err(e) = remove(&old) {
+                    push_log("ERROR", &format!("Mods Ryubing : {} non supprimé : {e}", old.display()));
+                }
             }
         }
         Ok(target)
@@ -434,10 +474,7 @@ impl Ryubing {
 
         // Mise de côté atomique (même volume), puis suppression : un échec de
         // suppression ne laisse jamais un mod à moitié effacé dans Ryubing.
-        let staging = self.staging_dir();
-        fs::create_dir_all(&staging).map_err(|e| format!("Dossier de préparation non créé : {e}"))?;
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-        let trash = staging.join(format!("uninstall-{}-{}", std::process::id(), nanos));
+        let trash = self.trash_path()?;
         fs::rename(&target, &trash).map_err(|e| format!("Dossier non retiré : {e}"))?;
 
         let mut errors: Vec<String> = vec![];
@@ -490,6 +527,7 @@ mod tests {
             file_id: None,
             file_name: None,
             file_uploaded_at: None,
+            page_newest_uploaded_at: None,
             variant: None,
             cheats: cheats.iter().map(|(n, l)| CheatEntry { name: n.to_string(), enabled_line: l.to_string() }).collect(),
             installed_at: "2026-12-21T10:00:00Z".into(),
@@ -718,12 +756,43 @@ mod tests {
         let res = r.install_inner_with(TID, &second, folder, |a, b| {
             calls.set(calls.get() + 1);
             if calls.get() == 2 { Err(io::Error::other("disque plein")) } else { std::fs::rename(a, b) }
-        });
+        }, |p| std::fs::remove_dir_all(p));
         assert!(res.is_err());
         assert_eq!(calls.get(), 3, "set aside, failed, rolled back");
         assert_eq!(std::fs::read_to_string(target.join("romfs").join("a.txt")).unwrap(), "v1");
         assert_eq!(manifest::read(&target).unwrap().version, "v1");
         assert!(!r.contents_dir(TID).join(format!("{folder}.old")).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn old_copy_that_cannot_be_deleted_never_stays_in_contents() {
+        let (root, r) = ryu("old_locked");
+        let folder = "Mod [abcd1234]";
+        let old = r.contents_dir(TID).join(format!("{folder}.old"));
+        let locked = |_: &Path| -> io::Result<()> { Err(io::Error::other("fichier verrouillé")) };
+        let first = stage(&r, "s1", &manifest("id", "v1", &[]), "v1");
+        let target = r.install_from_staging(TID, &first, folder).unwrap();
+
+        // Mise à jour réussie, mais l'ancienne copie ne peut pas être supprimée
+        // (antivirus, jeu ouvert) : elle quitte quand même `contents/<tid>`.
+        let second = stage(&r, "s2", &manifest("id", "v2", &[]), "v2");
+        r.install_inner_with(TID, &second, folder, |a, b| std::fs::rename(a, b), locked).unwrap();
+        assert_eq!(manifest::read(&target).unwrap().version, "v2");
+        assert!(!old.exists(), "Ryubing chargerait cette copie");
+        let left: Vec<String> = std::fs::read_dir(r.contents_dir(TID)).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert!(!left.iter().any(|n| n.to_ascii_lowercase().ends_with(".old")), "{left:?}");
+        let trash: Vec<String> = std::fs::read_dir(r.staging_dir()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(trash.len(), 1, "{trash:?}");
+        assert!(trash[0].starts_with("uninstall-"), "{trash:?}");
+
+        // Reste d'une mise à jour interrompue à côté d'une cible intacte : même chose.
+        std::fs::create_dir_all(&old).unwrap();
+        manifest::write(&old, &manifest("id", "v1", &[])).unwrap();
+        let third = stage(&r, "s3", &manifest("id", "v3", &[]), "v3");
+        r.install_inner_with(TID, &third, folder, |a, b| std::fs::rename(a, b), locked).unwrap();
+        assert_eq!(manifest::read(&target).unwrap().version, "v3");
+        assert!(!old.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

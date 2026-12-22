@@ -30,7 +30,7 @@ use serde::Serialize;
 use tauri::Emitter;
 
 use crate::{log_action, push_log};
-use catalog::{CatalogGame, GbFile, GithubBuild, ModDetail, ModSummary};
+use catalog::{CatalogGame, GbFile, GithubBuild, GithubDownload, ModDetail, ModSummary};
 use download::Origin;
 use github::PatchKind;
 use manifest::{CheatEntry, Manifest};
@@ -263,6 +263,7 @@ fn base_manifest(d: &ModDetail, tid: &str, version: String) -> Manifest {
         file_id: None,
         file_name: None,
         file_uploaded_at: None,
+        page_newest_uploaded_at: None,
         variant: None,
         cheats: vec![],
         installed_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
@@ -419,26 +420,52 @@ fn cancel_install_blocking(sid: &str) {
 // GitHub
 // ---------------------------------------------------------------------------
 
+/// Téléchargement d'une build : `Ok(None)` si elle n'en a pas ; `Err` si la
+/// fiche elle-même le rend inutilisable (Build ID, type ou taille) : la build
+/// est alors ignorée, sans rien télécharger.
+fn usable_download(b: &GithubBuild) -> Result<Option<&GithubDownload>, String> {
+    let Some(dl) = &b.download else { return Ok(None) };
+    github::check_build_id(&b.id)?;
+    if github::patch_kind(&dl.kind).is_none() {
+        return Err(format!("type de patch inconnu : {}", dl.kind));
+    }
+    let max = if dl.member.is_some() { archive::LIMITS.max_compressed } else { MAX_PATCH };
+    if dl.size_bytes == 0 || dl.size_bytes > max {
+        return Err(format!("taille {}", dl.size_bytes));
+    }
+    Ok(Some(dl))
+}
+
+/// Échec d'une build. `Skip` : son contenu (vérifié par SHA-256) ne convient
+/// pas, la build est ignorée. `Fatal` : fichier manquant ou erreur disque,
+/// toute l'installation s'arrête et le mod installé reste tel quel.
+enum StageError {
+    Skip(String),
+    Fatal(String),
+}
+
 /// Contenu d'un patch téléchargé : le fichier, ou seulement `member` s'il s'agit d'un ZIP.
-fn read_patch(file: &Path, member: Option<&str>) -> Result<Vec<u8>, String> {
+fn read_patch(file: &Path, member: Option<&str>) -> Result<Vec<u8>, StageError> {
+    let io = |e: std::io::Error| StageError::Fatal(format!("fichier téléchargé illisible : {e}"));
     match member {
         None => {
-            let len = fs::metadata(file).map_err(|e| e.to_string())?.len();
+            let len = fs::metadata(file).map_err(io)?.len();
             if len > MAX_PATCH {
-                return Err(format!("patch trop gros ({len} octets)"));
+                return Err(StageError::Skip(format!("patch trop gros ({len} octets)")));
             }
-            fs::read(file).map_err(|e| e.to_string())
+            fs::read(file).map_err(io)
         }
         Some(m) => {
-            let mut zip = zip::ZipArchive::new(fs::File::open(file).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-            let mut entry = zip.by_name(m).map_err(|e| format!("{m} absent de l'archive ({e})"))?;
+            let skip = StageError::Skip;
+            let mut zip = zip::ZipArchive::new(fs::File::open(file).map_err(io)?).map_err(|e| skip(e.to_string()))?;
+            let mut entry = zip.by_name(m).map_err(|e| skip(format!("{m} absent de l'archive ({e})")))?;
             if entry.size() > MAX_PATCH {
-                return Err(format!("{m} trop gros ({} octets)", entry.size()));
+                return Err(skip(format!("{m} trop gros ({} octets)", entry.size())));
             }
             let mut buf = Vec::new();
-            (&mut entry).take(MAX_PATCH + 1).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            (&mut entry).take(MAX_PATCH + 1).read_to_end(&mut buf).map_err(|e| skip(e.to_string()))?;
             if buf.len() as u64 > MAX_PATCH {
-                return Err(format!("{m} trop gros"));
+                return Err(skip(format!("{m} trop gros")));
             }
             Ok(buf)
         }
@@ -450,43 +477,46 @@ fn stage_build(
     ready: &Path,
     b: &GithubBuild,
     downloaded: &HashMap<String, PathBuf>,
-) -> Result<Option<(String, Option<CheatEntry>)>, String> {
-    let Some(dl) = &b.download else { return Ok(None) };
-    github::check_build_id(&b.id)?;
-    let kind = github::patch_kind(&dl.kind).ok_or_else(|| format!("type de patch inconnu : {}", dl.kind))?;
-    let file = downloaded.get(&dl.path).ok_or("fichier non téléchargé")?;
+) -> Result<Option<(String, Option<CheatEntry>)>, StageError> {
+    let skip = StageError::Skip;
+    let Some(dl) = usable_download(b).map_err(skip)? else { return Ok(None) };
+    let Some(kind) = github::patch_kind(&dl.kind) else { return Err(skip(format!("type de patch inconnu : {}", dl.kind))) };
+    // Toute build utilisable a été téléchargée : il en manque une → arrêt.
+    let file = downloaded.get(&dl.path).ok_or_else(|| StageError::Fatal("fichier non téléchargé".into()))?;
     let bytes = read_patch(file, dl.member.as_deref())?;
     let rel = github::target_path(&b.id, &kind);
     let dest = ready.join(&rel);
     if dest.exists() {
-        return Err(format!("{rel} déjà écrit par une autre build"));
+        return Err(skip(format!("{rel} déjà écrit par une autre build")));
     }
-    let text = |bytes: Vec<u8>| String::from_utf8(bytes).map_err(|_| "texte illisible (UTF-8)".to_string());
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).map_err(|_| skip("texte illisible (UTF-8)".to_string()));
     let (content, cheat) = match kind {
         PatchKind::Ips => (bytes, None),
         PatchKind::Pchtxt => {
             let t = text(bytes)?;
             if !github::pchtxt_matches(&t, &b.id) {
-                return Err("le pchtxt vise une autre build".into());
+                return Err(skip("le pchtxt vise une autre build".into()));
             }
             (t.into_bytes(), None)
         }
         PatchKind::Cheat => {
-            let (name, section) = github::select_cheat_section(&text(bytes)?, dl.tag.as_deref())?;
+            let (name, section) = github::select_cheat_section(&text(bytes)?, dl.tag.as_deref()).map_err(skip)?;
             let line = github::enabled_line(&b.id, &name);
             (section.into_bytes(), Some(CheatEntry { name, enabled_line: line }))
         }
     };
+    let disk = |e: std::io::Error| StageError::Fatal(format!("{rel} non écrit : {e}"));
     if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).map_err(disk)?;
     }
-    fs::write(&dest, content).map_err(|e| e.to_string())?;
+    fs::write(&dest, content).map_err(disk)?;
     Ok(Some((rel, cheat)))
 }
 
 /// Écrit dans `ready` le patch de chaque build à partir des fichiers déjà
-/// téléchargés (clé : `download.path`). Une build en échec est ignorée ;
-/// aucune réussie → erreur.
+/// téléchargés (clé : `download.path`). Une build dont le contenu ne convient
+/// pas est ignorée ; un fichier manquant ou une erreur disque arrête tout ;
+/// aucune build réussie → erreur.
 fn github_stage(
     ready: &Path,
     builds: &[GithubBuild],
@@ -495,15 +525,17 @@ fn github_stage(
     let mut files = Vec::new();
     let mut cheats = Vec::new();
     for b in builds {
+        let id: String = b.id.chars().take(16).collect();
         match stage_build(ready, b, downloaded) {
             Ok(Some((rel, cheat))) => {
                 files.push(rel);
                 cheats.extend(cheat);
             }
             Ok(None) => {}
-            Err(e) => {
-                let id: String = b.id.chars().take(16).collect();
-                push_log("WARN", &format!("Mods : build {id:?} ignorée : {e}"));
+            Err(StageError::Skip(e)) => push_log("WARN", &format!("Mods : build {id:?} ignorée : {e}")),
+            Err(StageError::Fatal(e)) => {
+                push_log("ERROR", &format!("Mods : build {id:?} : {e}, installation arrêtée"));
+                return Err(format!("Patch de la build {id} non préparé : {e}"));
             }
         }
     }
@@ -689,7 +721,7 @@ fn catalog_error_code(e: &str) -> String {
 async fn list_with<LF, D, DF>(installed: Vec<InstalledMod>, list: LF, mut detail: D) -> ModsList
 where
     LF: std::future::Future<Output = Result<Vec<ModSummary>, String>>,
-    D: FnMut(String) -> DF,
+    D: FnMut(String, catalog::Freshness) -> DF,
     DF: std::future::Future<Output = Result<ModDetail, String>>,
 {
     let catalog: Vec<ModSummary> = match list.await {
@@ -703,7 +735,9 @@ where
     let mut updates = Vec::new();
     for m in &installed {
         let Some(man) = &m.manifest else { continue };
-        match detail(man.mod_id.clone()).await {
+        // Cache de 5 min accepté : la liste est rechargée après chaque action
+        // (activer, cocher, désinstaller) ; seule l'installation revalide la fiche.
+        match detail(man.mod_id.clone(), catalog::Freshness::Cached).await {
             Ok(d) => {
                 if manifest::update_available(man, &d) {
                     updates.push(m.folder.clone());
@@ -725,7 +759,7 @@ async fn list_inner(title_id: &str) -> Result<ModsList, String> {
         None => vec![],
     };
     let _catalog = CATALOG.lock().await;
-    Ok(list_with(installed, catalog::mods_for_title(&tid), |id| async move { catalog::detail(&id).await }).await)
+    Ok(list_with(installed, catalog::mods_for_title(&tid), |id, freshness| async move { catalog::detail(&id, freshness).await }).await)
 }
 
 #[tauri::command]
@@ -749,7 +783,7 @@ pub async fn mods_detail(mod_id: String) -> Result<ModDetail, String> {
     push_log("INFO", &format!("Mods : fiche {mod_id}"));
     let result = {
         let _catalog = CATALOG.lock().await;
-        catalog::detail(&mod_id).await
+        catalog::detail(&mod_id, catalog::Freshness::Revalidate).await
     };
     log_action(&format!("Mods : fiche {mod_id}"), &result, |d| d.summary.name.clone());
     result
@@ -768,21 +802,15 @@ async fn install_github(ry: &Ryubing, tid: &str, d: &ModDetail, sid: &str, app: 
     // Un téléchargement par chemin, pour les builds utilisables seulement.
     let mut wanted: Vec<(String, u64, String)> = Vec::new();
     for b in &meta.builds {
-        let Some(dl) = &b.download else { continue };
-        let id: String = b.id.chars().take(16).collect();
-        if let Err(e) = github::check_build_id(&b.id) {
-            push_log("WARN", &format!("Mods : build {id:?} ignorée : {e}"));
-            continue;
-        }
-        if github::patch_kind(&dl.kind).is_none() {
-            push_log("WARN", &format!("Mods : build {id} ignorée : type {}", dl.kind));
-            continue;
-        }
-        let max = if dl.member.is_some() { archive::LIMITS.max_compressed } else { MAX_PATCH };
-        if dl.size_bytes == 0 || dl.size_bytes > max {
-            push_log("WARN", &format!("Mods : build {id} ignorée : taille {}", dl.size_bytes));
-            continue;
-        }
+        let dl = match usable_download(b) {
+            Ok(Some(dl)) => dl,
+            Ok(None) => continue,
+            Err(e) => {
+                let id: String = b.id.chars().take(16).collect();
+                push_log("WARN", &format!("Mods : build {id:?} ignorée : {e}"));
+                continue;
+            }
+        };
         if !wanted.iter().any(|w| w.0 == dl.path) {
             wanted.push((dl.path.clone(), dl.size_bytes, dl.sha256.clone()));
         }
@@ -796,12 +824,13 @@ async fn install_github(ry: &Ryubing, tid: &str, d: &ModDetail, sid: &str, app: 
         let dest = dl_dir.join(i.to_string());
         let (app2, mod_id, base) = (app.clone(), d.summary.id.clone(), offset);
         let progress = move |done: u64, _: u64| emit(&app2, &mod_id, "download", base + done, total);
-        match download::fetch_verified(&url, Origin::Github, *size, Some(sha), &dest, &progress).await {
-            Ok(_) => {
-                downloaded.insert(path.clone(), dest);
-            }
-            Err(e) => push_log("WARN", &format!("Mods : fichier {} de {} ignoré : {e}", i + 1, d.summary.name)),
+        // Un fichier manquant (réseau, taille, SHA-256) arrête tout : le mod
+        // déjà installé, son manifeste et son badge de mise à jour restent.
+        if let Err(e) = download::fetch_verified(&url, Origin::Github, *size, Some(sha), &dest, &progress).await {
+            push_log("ERROR", &format!("Mods : fichier {} / {} de {} non téléchargé : {e}", i + 1, wanted.len(), d.summary.name));
+            return Err(format!("Téléchargement impossible : {e}"));
         }
+        downloaded.insert(path.clone(), dest);
         offset += size;
     }
     emit(app, &d.summary.id, "install", 0, 0);
@@ -855,6 +884,7 @@ async fn install_gamebanana(
     base.file_id = Some(file.id);
     base.file_name = Some(file.name.clone());
     base.file_uploaded_at = file.uploaded_at.clone();
+    base.page_newest_uploaded_at = manifest::newest_upload(&ext.files);
     let (ry2, tid2) = (Ryubing { base: ry.base.clone() }, tid.to_string());
     blocking(move || finish_from_extracted(&ry2, &tid2, base, &extracted, None, previous_variant.as_deref())).await
 }
@@ -865,7 +895,7 @@ async fn install(title_id: &str, mod_id: &str, file_id: Option<u64>, app: &tauri
     // Fiche toujours revalidée juste avant l'installation.
     let d = {
         let _catalog = CATALOG.lock().await;
-        catalog::detail(mod_id).await?
+        catalog::detail(mod_id, catalog::Freshness::Revalidate).await?
     };
     *label = d.summary.name.clone();
     check_title(&d, &tid)?;
@@ -994,6 +1024,7 @@ mod tests {
             file_id: Some(1),
             file_name: Some("m.zip".into()),
             file_uploaded_at: None,
+            page_newest_uploaded_at: None,
             variant: None,
             cheats: vec![],
             installed_at: "2026-12-22T10:00:00Z".into(),
@@ -1463,6 +1494,52 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[test]
+    fn github_update_with_a_missing_download_keeps_the_installed_mod() {
+        let (root, ry) = ryu("gh_partial");
+        let d = detail(include_str!("testdata/detail_github_cheat.json"));
+        let meta = d.github.clone().unwrap();
+        let text = "[30 FPS]\n04000000 00000000 00000001\n";
+        write_tree(&root.join("dl"), &[("all", text)]);
+        let file = root.join("dl").join("all");
+        let all: HashMap<String, PathBuf> =
+            meta.builds.iter().map(|b| (b.download.as_ref().unwrap().path.clone(), file.clone())).collect();
+        let first = installed_of(finish_github(&ry, TID, base_manifest(&d, TID, "v1".into()), &new_staging_id("gh"), &meta.builds, &all).unwrap());
+        let dir = ry.contents_dir(TID).join(&first.folder);
+        let before = manifest::read(&dir).unwrap();
+        let files_before: Vec<_> = walkdir::WalkDir::new(&dir).into_iter().flatten().map(|e| e.into_path()).collect();
+
+        // Mise à jour : le second fichier n'a pas pu être téléchargé (réseau, taille, SHA).
+        let mut partial = all.clone();
+        partial.remove(&meta.builds[1].download.as_ref().unwrap().path);
+        let r = finish_github(&ry, TID, base_manifest(&d, TID, "v2".into()), &new_staging_id("gh"), &meta.builds, &partial);
+        assert!(r.is_err(), "une installation partielle ne remplace jamais le mod");
+        assert_eq!(manifest::read(&dir).unwrap(), before);
+        let files_after: Vec<_> = walkdir::WalkDir::new(&dir).into_iter().flatten().map(|e| e.into_path()).collect();
+        assert_eq!(files_after, files_before);
+        assert!(staging_entries(&ry).is_empty(), "préparation restante : {:?}", staging_entries(&ry));
+        // Première installation partielle : rien n'est installé non plus.
+        ry.uninstall(TID, &first.folder).unwrap();
+        let r = finish_github(&ry, TID, base_manifest(&d, TID, "v1".into()), &new_staging_id("gh"), &meta.builds, &partial);
+        assert!(r.is_err());
+        assert!(ry.installed(TID).is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn mods_list_checks_updates_with_the_cached_detail() {
+        let (root, ry) = ryu("list_cached");
+        let (_, x) = extracted(&ry, &[("romfs/a.txt", "a")]);
+        finish_from_extracted(&ry, TID, gb_base(), &x, None, None).unwrap();
+        let seen = std::cell::RefCell::new(vec![]);
+        rt().block_on(list_with(ry.installed(TID), async { Ok(vec![]) }, |id, freshness| {
+            seen.borrow_mut().push((id, freshness));
+            async { Ok(detail(include_str!("testdata/detail_gamebanana.json"))) }
+        }));
+        assert_eq!(seen.into_inner(), vec![("gb-1".to_string(), catalog::Freshness::Cached)]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn rt() -> tokio::runtime::Runtime {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
     }
@@ -1479,7 +1556,7 @@ mod tests {
         let list = rt().block_on(list_with(
             installed.clone(),
             async { Err::<Vec<ModSummary>, String>("catalogue injoignable (dns)".into()) },
-            |_| {
+            |_, _| {
                 calls += 1;
                 async { Err::<ModDetail, String>("x".into()) }
             },
@@ -1493,7 +1570,7 @@ mod tests {
         // Catalogue joignable : démos retirées, mise à jour détectée (le fichier 1 n'est plus sur la fiche).
         let summaries: Vec<ModSummary> =
             serde_json::from_str(r#"[{"id":"a","name":"A"},{"id":"b","name":"B","demo":true}]"#).unwrap();
-        let list = rt().block_on(list_with(installed.clone(), async { Ok(summaries.clone()) }, |id| {
+        let list = rt().block_on(list_with(installed.clone(), async { Ok(summaries.clone()) }, |id, _| {
             assert_eq!(id, "gb-1");
             async { Ok(detail(include_str!("testdata/detail_gamebanana.json"))) }
         }));
@@ -1502,7 +1579,7 @@ mod tests {
         assert_eq!(list.updates, vec![folder.clone()]);
 
         // Une fiche en erreur : ignorée, pas fatale.
-        let list = rt().block_on(list_with(installed, async { Ok(summaries) }, |_| async {
+        let list = rt().block_on(list_with(installed, async { Ok(summaries) }, |_, _| async {
             Err::<ModDetail, String>("catalogue HTTP 503".into())
         }));
         assert!(list.catalog_error.is_none());
