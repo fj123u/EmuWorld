@@ -1,11 +1,11 @@
 # md5 of the fingerprint lines (supabase/fingerprint.sql) of the live project,
 # per kind and for ALL, joined with "\n" in "C" order: the rows of
 # supabase/tools/live_hashes.sql, run read-only on the live project
-# (default search_path "$user", public, extensions; PG 17.11). Taken 2026-12-15.
-ALL|590|3fe9ae80463569e04221ec11daadb734
+# (default search_path "$user", public, extensions; PG 17.11). Taken 2026-12-22.
+ALL|589|e1a01cc037c154b65e28b0b689ed710e
 bucket|3|8769178e4917143d080560c80c6fba05
 column|174|fb915374d1d3be950410bdf9308b9410
-constraint|88|741d06620913ed60d3fdd056b0567127
+constraint|87|88e527ee0c51a7d4bcc2d9ab463e23da
 extension|2|9290d6ece501522fa670de3f1da3c63a
 function|11|33d7062d265992fcb101a25d7df711eb
 grant|112|aa051c52d141ad2c6309e2aa1aa2a20d
