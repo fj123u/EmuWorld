@@ -475,6 +475,43 @@ pub fn scan_saves(emulators_dir: &str) -> Vec<SaveEntry> {
     entries
 }
 
+/// Folders a backup may write back into, by name: the emulators folder and the
+/// user folders where emulators keep their saves. A zip only ever names one
+/// of these and a path inside it, never an absolute path.
+pub fn known_roots(emulators_dir: &str) -> Vec<(&'static str, PathBuf)> {
+    let mut roots = vec![("emulators", PathBuf::from(emulators_dir))];
+    if let Some(p) = dirs::config_dir() { roots.push(("appdata", p)); }
+    if let Some(p) = dirs::data_local_dir() { roots.push(("localappdata", p)); }
+    if let Some(p) = dirs::data_dir() { roots.push(("data", p)); }
+    if let Some(p) = dirs::document_dir() { roots.push(("documents", p)); }
+    roots
+}
+
+/// Where a save folder lives, as (root name, path inside it with `/`): the
+/// most specific root wins (the emulators folder sits inside %LOCALAPPDATA%).
+fn origin_of(dir: &std::path::Path, roots: &[(&'static str, PathBuf)]) -> Option<(String, String)> {
+    roots
+        .iter()
+        .filter_map(|(name, root)| dir.strip_prefix(root).ok().map(|rel| (root.components().count(), name, rel)))
+        .max_by_key(|(depth, _, _)| *depth)
+        .map(|(_, name, rel)| (name.to_string(), rel.to_string_lossy().replace('\\', "/")))
+}
+
+const MANIFEST: &str = "emuworld_manifest.json";
+
+/// Each save folder of a backup: its prefix in the zip and where it came from.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+struct ManifestFolder {
+    zip: String,
+    root: String,
+    path: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Default)]
+struct Manifest {
+    folders: Vec<ManifestFolder>,
+}
+
 pub fn create_backup_zip(emulators_dir: &str) -> Result<PathBuf, String> {
     let saves = scan_saves(emulators_dir);
     if saves.is_empty() {
@@ -482,6 +519,7 @@ pub fn create_backup_zip(emulators_dir: &str) -> Result<PathBuf, String> {
     }
 
     let base = PathBuf::from(emulators_dir);
+    let roots = known_roots(emulators_dir);
     let backup_dir = crate::emuworld_base_dir().join("backups");
     fs::create_dir_all(&backup_dir).map_err(|e| e.to_string())?;
 
@@ -497,6 +535,8 @@ pub fn create_backup_zip(emulators_dir: &str) -> Result<PathBuf, String> {
         "ryubing", "cemu", "mgba", "mesen", "snes9x", "melonds", "rpcs3",
     ];
 
+    let mut manifest = Manifest::default();
+    let mut written = 0u32;
     for emu_id in &known_emus {
         let emu_dir = base.join(emu_id);
         let effective_dir = if *emu_id == "retroarch" && emu_dir.exists() {
@@ -508,36 +548,103 @@ pub fn create_backup_zip(emulators_dir: &str) -> Result<PathBuf, String> {
         let include_all = APPDATA_ALL_FILES_EMULATORS.contains(emu_id);
         let save_dirs = save_dirs_for_emulator(emu_id, &effective_dir);
         for (category, dir) in save_dirs {
+            let Some((root, path)) = origin_of(&dir, &roots) else {
+                crate::push_log("WARN", &format!("Sauvegarde: dossier hors des dossiers connus ignoré: {}", dir.display()));
+                continue;
+            };
+            // The same folder found twice (install dir and %APPDATA%) is saved once;
+            // two folders of the same category get distinct prefixes.
+            if manifest.folders.iter().any(|f| f.root == root && f.path == path) {
+                continue;
+            }
+            let mut prefix = format!("{}/{}", emu_id, category);
+            let mut n = 2;
+            while manifest.folders.iter().any(|f| f.zip == prefix) {
+                prefix = format!("{}/{}-{}", emu_id, category, n);
+                n += 1;
+            }
+            manifest.folders.push(ManifestFolder { zip: prefix.clone(), root, path });
+
             let walker = walkdir::WalkDir::new(&dir).max_depth(5).into_iter().filter_map(|e| e.ok());
             for entry in walker {
                 let path = entry.path();
                 if !path.is_file() { continue; }
                 if !is_save_file(path, include_all) { continue; }
                 let rel = path.strip_prefix(&dir).unwrap_or(path);
-                let archive_name = format!("{}/{}/{}", emu_id, category, rel.to_string_lossy().replace('\\', "/"));
-
-                if let Ok(mut f) = fs::File::open(path) {
-                    let mut buf = Vec::new();
-                    if f.read_to_end(&mut buf).is_ok() {
-                        let _ = zip_writer.start_file(&archive_name, options);
-                        let _ = zip_writer.write_all(&buf);
+                let archive_name = format!("{}/{}", prefix, rel.to_string_lossy().replace('\\', "/"));
+                let buf = match fs::read(path) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        crate::push_log("WARN", &format!("Sauvegarde: {} illisible: {}", path.display(), e));
+                        continue;
                     }
-                }
+                };
+                zip_writer.start_file(&archive_name, options).map_err(|e| format!("Zip: {}: {}", archive_name, e))?;
+                zip_writer.write_all(&buf).map_err(|e| format!("Zip: {}: {}", archive_name, e))?;
+                written += 1;
             }
         }
     }
 
+    let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+    zip_writer.start_file(MANIFEST, options).map_err(|e| e.to_string())?;
+    zip_writer.write_all(&manifest_json).map_err(|e| e.to_string())?;
     zip_writer.finish().map_err(|e| e.to_string())?;
+    crate::push_log("INFO", &format!("Sauvegarde: {} fichiers dans {} dossiers", written, manifest.folders.len()));
     Ok(zip_path)
 }
 
+/// `a/b/c` as plain folder names only: no `..`, root or drive.
+fn plain_relative(path: &str) -> Option<PathBuf> {
+    let p = PathBuf::from(path);
+    p.components()
+        .all(|c| matches!(c, std::path::Component::Normal(_)))
+        .then_some(p)
+}
+
+/// The file a zip entry goes to: the folder its manifest prefix came from,
+/// or (backups made before the manifest) the emulators folder.
+fn restore_target(name: &std::path::Path, manifest: &Manifest, roots: &[(&'static str, PathBuf)]) -> Option<(PathBuf, PathBuf)> {
+    let name_str = name.to_string_lossy().replace('\\', "/");
+    let folder = manifest
+        .folders
+        .iter()
+        .filter(|f| name_str.starts_with(&format!("{}/", f.zip)))
+        .max_by_key(|f| f.zip.len());
+    match folder {
+        Some(f) => {
+            let root = roots.iter().find(|(n, _)| *n == f.root)?.1.clone();
+            let inner = plain_relative(&name_str[f.zip.len() + 1..])?;
+            let folder_path = if f.path.is_empty() { PathBuf::new() } else { plain_relative(&f.path)? };
+            Some((root.clone(), root.join(folder_path).join(inner)))
+        }
+        None => {
+            let root = roots.iter().find(|(n, _)| *n == "emulators")?.1.clone();
+            Some((root.clone(), root.join(name)))
+        }
+    }
+}
+
 pub fn restore_backup_zip(zip_path: &str, emulators_dir: &str) -> Result<u32, String> {
+    restore_backup_zip_into(zip_path, &known_roots(emulators_dir))
+}
+
+fn restore_backup_zip_into(zip_path: &str, roots: &[(&'static str, PathBuf)]) -> Result<u32, String> {
     let file = fs::File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-    let base = PathBuf::from(emulators_dir);
-    let _ = fs::create_dir_all(&base);
-    let canonical_base = base.canonicalize().unwrap_or_else(|_| base.clone());
+    let manifest: Manifest = match archive.by_name(MANIFEST) {
+        Ok(mut entry) => {
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data).map_err(|e| e.to_string())?;
+            serde_json::from_slice(&data).map_err(|e| format!("Manifeste de sauvegarde illisible: {}", e))?
+        }
+        Err(_) => {
+            crate::push_log("INFO", "Restauration: ancienne sauvegarde sans manifeste, tout va dans le dossier des émulateurs");
+            Manifest::default()
+        }
+    };
     let mut restored = 0u32;
+    let mut skipped = 0u32;
 
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -545,24 +652,38 @@ pub fn restore_backup_zip(zip_path: &str, emulators_dir: &str) -> Result<u32, St
         if entry.size() > 512 * 1024 * 1024 {
             return Err(format!("Entrée ZIP trop volumineuse : {} octets", entry.size()));
         }
-
-        let dest = match entry.enclosed_name() {
-            Some(name) => base.join(name),
-            None => continue,
+        let Some(name) = entry.enclosed_name() else {
+            skipped += 1;
+            continue;
         };
-        if let Some(parent) = dest.parent() {
-            let _ = fs::create_dir_all(parent);
+        if name == std::path::Path::new(MANIFEST) {
+            continue;
         }
-        let canonical_dest = dest.canonicalize().unwrap_or_else(|_| dest.clone());
-        if !canonical_dest.starts_with(&canonical_base) {
+        let Some((root, dest)) = restore_target(&name, &manifest, roots) else {
+            crate::push_log("WARN", &format!("Restauration: {} ignoré (dossier inconnu)", name.display()));
+            skipped += 1;
+            continue;
+        };
+        let (Some(parent), Some(file_name)) = (dest.parent(), dest.file_name()) else {
+            skipped += 1;
+            continue;
+        };
+        fs::create_dir_all(parent).map_err(|e| format!("{}: {}", parent.display(), e))?;
+        // Both sides canonical (\\?\C:\… on Windows): the file itself may not exist yet.
+        let canonical_root = root.canonicalize().map_err(|e| format!("{}: {}", root.display(), e))?;
+        let canonical_parent = parent.canonicalize().map_err(|e| format!("{}: {}", parent.display(), e))?;
+        if !canonical_parent.starts_with(&canonical_root) {
+            crate::push_log("WARN", &format!("Restauration: {} ignoré (hors de {})", name.display(), root.display()));
+            skipped += 1;
             continue;
         }
         let mut buf = Vec::new();
         entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-        fs::write(&canonical_dest, &buf).map_err(|e| e.to_string())?;
+        fs::write(canonical_parent.join(file_name), &buf).map_err(|e| e.to_string())?;
         restored += 1;
     }
 
+    crate::push_log("INFO", &format!("Restauration: {} fichiers restaurés, {} ignorés", restored, skipped));
     Ok(restored)
 }
 
@@ -786,5 +907,90 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), original);
 
         fs::remove_file(path).unwrap();
+    }
+    // A save restored on a PC where the file does not exist yet is written
+    // (it used to be skipped on Windows: `\\?\C:` vs `C:` prefixes).
+    #[test]
+    fn restore_writes_saves_that_do_not_exist_yet() {
+        use std::io::Write;
+        let root = test_path().with_extension("");
+        let emus = root.join("Emulators");
+        fs::create_dir_all(&emus).unwrap();
+        let zip_path = root.join("backup.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
+            z.start_file("retroarch/saves/Pokémon Émeraude.srm", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"save").unwrap();
+            z.finish().unwrap();
+        }
+        let restored = super::restore_backup_zip(&zip_path.to_string_lossy(), &emus.to_string_lossy()).unwrap();
+        let written = emus.join("retroarch").join("saves").join("Pokémon Émeraude.srm");
+        let ok = written.exists();
+        fs::remove_dir_all(&root).ok();
+        assert!(ok && restored == 1, "restored={} file written={}", restored, ok);
+    }
+
+    fn zip_with(path: &std::path::Path, entries: &[(&str, &[u8])]) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        for (name, data) in entries {
+            z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[test]
+    fn restore_puts_each_folder_back_where_its_manifest_says() {
+        let root = test_path().with_extension("");
+        let (emus, appdata) = (root.join("Emulators"), root.join("AppData"));
+        fs::create_dir_all(&emus).unwrap();
+        fs::create_dir_all(&appdata).unwrap();
+        let zip_path = root.join("backup.zip");
+        let manifest = br#"{"folders":[
+            {"zip":"dolphin/GC","root":"appdata","path":"Dolphin Emulator/GC"},
+            {"zip":"retroarch/saves","root":"emulators","path":"retroarch/RetroArch-Win64/saves"}]}"#;
+        zip_with(&zip_path, &[
+            ("emuworld_manifest.json", manifest),
+            ("dolphin/GC/EUR/Card A/MemoryCardA.raw", b"gc"),
+            ("retroarch/saves/Zelda.srm", b"ra"),
+        ]);
+        let roots = [("emulators", emus.clone()), ("appdata", appdata.clone())];
+        let restored = super::restore_backup_zip_into(&zip_path.to_string_lossy(), &roots).unwrap();
+        let gc = fs::read(appdata.join("Dolphin Emulator").join("GC").join("EUR").join("Card A").join("MemoryCardA.raw"));
+        let ra = fs::read(emus.join("retroarch").join("RetroArch-Win64").join("saves").join("Zelda.srm"));
+        let manifest_written = emus.join("emuworld_manifest.json").exists();
+        fs::remove_dir_all(&root).ok();
+        assert_eq!(restored, 2);
+        assert_eq!(gc.unwrap(), b"gc");
+        assert_eq!(ra.unwrap(), b"ra");
+        assert!(!manifest_written);
+    }
+
+    #[test]
+    fn restore_never_leaves_its_folders() {
+        let root = test_path().with_extension("");
+        let emus = root.join("Emulators");
+        fs::create_dir_all(&emus).unwrap();
+        let zip_path = root.join("backup.zip");
+        let manifest = br#"{"folders":[
+            {"zip":"a","root":"emulators","path":"../outside"},
+            {"zip":"b","root":"system","path":"x"}]}"#;
+        zip_with(&zip_path, &[("emuworld_manifest.json", manifest), ("a/x.srm", b"1"), ("b/y.srm", b"2"), ("../z.srm", b"3")]);
+        let restored = super::restore_backup_zip_into(&zip_path.to_string_lossy(), &[("emulators", emus.clone())]).unwrap();
+        let outside = root.join("outside").exists() || root.join("z.srm").exists();
+        fs::remove_dir_all(&root).ok();
+        assert_eq!(restored, 0);
+        assert!(!outside);
+    }
+
+    #[test]
+    fn a_save_folder_is_named_from_its_most_specific_root() {
+        let local = PathBuf::from("C:/Users/me/AppData/Local");
+        let emus = local.join("EmuWorld").join("Emulators");
+        let roots = [("emulators", emus.clone()), ("localappdata", local.clone())];
+        assert_eq!(super::origin_of(&emus.join("pcsx2").join("memcards"), &roots), Some(("emulators".into(), "pcsx2/memcards".into())));
+        assert_eq!(super::origin_of(&local.join("DuckStation").join("memcards"), &roots), Some(("localappdata".into(), "DuckStation/memcards".into())));
+        assert_eq!(super::origin_of(&PathBuf::from("D:/Elsewhere"), &roots), None);
     }
 }
