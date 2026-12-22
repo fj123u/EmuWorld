@@ -8045,6 +8045,17 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            mods::mods_overview,
+            mods::mods_link_title,
+            mods::mods_search_games,
+            mods::mods_list,
+            mods::mods_detail,
+            mods::mods_install,
+            mods::mods_choose_variant,
+            mods::mods_cancel_install,
+            mods::mods_set_enabled,
+            mods::mods_set_cheat,
+            mods::mods_uninstall,
             get_config,
             savestates::list_save_states,
             iidb_api::set_iidb_api_key,

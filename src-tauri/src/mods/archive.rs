@@ -6,8 +6,6 @@
 //! chiffrée, si elle est en plusieurs volumes ou si une limite est dépassée.
 //! Une pré-passe liste toutes les entrées et applique les refus avant le
 //! moindre octet écrit ; les octets décompressés sont comptés à l'écriture.
-// Les tâches suivantes (installation) consomment ces éléments.
-#![allow(dead_code)]
 
 use std::collections::HashSet;
 use std::fs;

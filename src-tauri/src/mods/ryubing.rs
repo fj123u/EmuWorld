@@ -4,8 +4,6 @@
 //! sauvegardes et clés du joueur : il ne touche jamais qu'à `contents_dir(tid)`,
 //! `mods_json(tid)`, `enabled_txt(tid)` et `staging_dir()`, et jamais à un
 //! dossier sans manifeste EmuWorld.
-// Les tâches suivantes (commandes Tauri) consomment ces éléments.
-#![allow(dead_code)]
 
 use super::manifest::{self, Manifest};
 use crate::push_log;
@@ -264,10 +262,16 @@ impl Ryubing {
             .map(|folder| {
                 let path = dir.join(&folder);
                 let m = manifest::read(&path);
-                let cheats = m
-                    .as_ref()
-                    .map(|m| m.cheats.iter().map(|c| CheatState { name: c.name.clone(), enabled: lines.contains(&c.enabled_line) }).collect())
-                    .unwrap_or_default();
+                // Un cheat présent pour plusieurs builds n'a qu'une case,
+                // cochée si l'une de ses lignes est dans enabled.txt.
+                let mut cheats: Vec<CheatState> = Vec::new();
+                for c in m.as_ref().map(|m| m.cheats.as_slice()).unwrap_or_default() {
+                    let on = lines.contains(&c.enabled_line);
+                    match cheats.iter_mut().find(|s| s.name == c.name) {
+                        Some(s) => s.enabled |= on,
+                        None => cheats.push(CheatState { name: c.name.clone(), enabled: on }),
+                    }
+                }
                 InstalledMod {
                     name: m.as_ref().map(|m| m.name.clone()).unwrap_or_else(|| folder.clone()),
                     enabled: enabled_in_file(&path_string(&path)),

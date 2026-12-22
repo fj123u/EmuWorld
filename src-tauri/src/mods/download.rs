@@ -1,7 +1,5 @@
 //! Téléchargement vérifié d'un mod : origine contrôlée, redirections limitées,
 //! taille exacte et SHA-256. Le fichier est supprimé sur toute erreur.
-// Les tâches suivantes (installation) consomment ces éléments.
-#![allow(dead_code)]
 use futures::StreamExt;
 use sha2::{Digest, Sha256};
 use std::io::Read;

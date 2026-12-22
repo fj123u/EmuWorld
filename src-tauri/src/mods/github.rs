@@ -5,8 +5,6 @@
 //! - `.pchtxt` : Ryubing lit la ligne `@nsobid-` ; le nom du fichier est libre.
 //! - cheats : `cheats/<16 premiers caractères de l'id>.txt`, sections `[Nom]`,
 //!   activées par `<ID16>-<<Nom> Cheat>` dans `cheats/enabled.txt`.
-// Les tâches suivantes (installation) consomment ces éléments.
-#![allow(dead_code)]
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatchKind {

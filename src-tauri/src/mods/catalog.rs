@@ -1,7 +1,5 @@
 //! Client du catalogue Lichii Mod Store : liste/détail des fiches, cache disque
 //! avec ETag, nouvelles tentatives bornées. Appels toujours séquentiels.
-// Les tâches suivantes (commandes Tauri, installation) consomment ces éléments.
-#![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

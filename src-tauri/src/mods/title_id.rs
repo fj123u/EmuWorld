@@ -1,5 +1,4 @@
 //! Title ID d'un jeu Switch : nom du fichier, ticket d'un .nsp, ou lien choisi par le joueur.
-#![allow(dead_code)] // à retirer quand les commandes l'utilisent (Tâche 9)
 use std::collections::HashMap;
 use std::path::Path;
 use std::fs::File;

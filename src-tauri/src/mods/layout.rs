@@ -4,8 +4,6 @@
 //! (casse ignorée). Seuls ces trois dossiers sont du payload pour Ryubing :
 //! `romfslite/` et `romfs_ext/` (propres à Lichii) ne sont pas chargés.
 //! Le nombre de racines trouvées est le vrai signal « plusieurs variantes ».
-// Les tâches suivantes (installation) consomment ces éléments.
-#![allow(dead_code)]
 
 use std::fs;
 use std::io;

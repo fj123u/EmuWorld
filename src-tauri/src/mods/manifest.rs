@@ -1,8 +1,6 @@
 //! Manifeste `.emuworld-mod.json` : reconnaît les mods installés par EmuWorld
 //! (on ne touche jamais à un dossier sans manifeste), se souvient de ce qui a
 //! été installé et détecte les mises à jour.
-// Les tâches suivantes (installation) consomment ces éléments.
-#![allow(dead_code)]
 
 use super::catalog::{GithubMeta, ModDetail};
 use serde::{Deserialize, Serialize};
