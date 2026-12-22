@@ -13,6 +13,10 @@ export interface NotedGame {
 
 export const noteKey = (console: string, name: string) => `${console}::${name}`;
 
+/** The notes as the cloud keeps them: 5000 characters at most (playtime_notes
+ * check), counted like Postgres does, so an emoji is never cut in two. */
+const cloudText = (notes: string) => Array.from(notes).slice(0, 5000).join("");
+
 const hasText = (notes: string | null | undefined): notes is string => !!notes && notes.trim() !== "";
 
 /** The signed-in player's notes, by `console::name`. Empty when the table is unreachable. */
@@ -41,8 +45,8 @@ export async function syncCloudNotes(
 ): Promise<{ saved: number; deleted: number }> {
   const cloud = await fetchCloudNotes(userId, db);
   const toSave = Object.values(games)
-    .filter((g) => hasText(g.notes) && cloud[noteKey(g.console, g.name)] !== g.notes)
-    .map((g) => ({ user_id: userId, console: g.console, name: g.name, notes: (g.notes as string).slice(0, 5000), updated_at: new Date().toISOString() }));
+    .filter((g) => hasText(g.notes) && cloud[noteKey(g.console, g.name)] !== cloudText(g.notes))
+    .map((g) => ({ user_id: userId, console: g.console, name: g.name, notes: cloudText(g.notes as string), updated_at: new Date().toISOString() }));
   const toDelete = Object.values(games).filter((g) => !hasText(g.notes) && noteKey(g.console, g.name) in cloud);
 
   if (toSave.length > 0) {

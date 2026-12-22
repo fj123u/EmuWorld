@@ -223,6 +223,7 @@ const en: Translations = {
   // Stats
   stats: {
     totalPlaytime: "Total playtime",
+    activity12Weeks: "Activity (12 weeks)",
     totalLaunches: "Launches",
     gamesPlayed: "Games played",
     favoriteGames: "Favorites",
@@ -1371,6 +1372,7 @@ const en: Translations = {
     none: "No screenshots yet. Press",
     noneEnd: "while playing to capture.",
     all: "All screenshots",
+    deleteFailed: "Screenshot not deleted: {error}",
   },
   collectionsUi: {
     title: "Collections",

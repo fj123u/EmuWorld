@@ -50,6 +50,7 @@ import { acceptLobbyInvite, LobbyInviteGone, supabaseLobbyChat } from "./lobbyAp
 import { LobbyChat } from "./LobbyChat";
 import { accountUrl, authCallbackUrl, profileUrl, profileUrlLabel } from "./webPanel";
 import { fetchCloudNotes, syncCloudNotes } from "./playtimeNotes";
+import { serialRun } from "./serialRun";
 import { SpeedrunModal, SpeedrunWindow } from "./SpeedrunTimer";
 import { getVersion } from "@tauri-apps/api/app";
 import { versionInRange } from "./appVersion";
@@ -250,13 +251,22 @@ const PLAYTIME_MONTHLY_COLUMNS = ["monthly", "active_days", "longest_session"] a
  * for public profiles, notes go to the private playtime_notes table instead
  * (src/playtimeNotes.ts).
  */
+/**
+ * Limits of the playtime_games checks (seconds_sane, playtime_launches_max,
+ * longest_session_sane). All games go in one upsert: a single row over a
+ * limit would make the database refuse the sync of every game.
+ */
+export const CLOUD_MAX_SECONDS = 3_600_000;
+export const CLOUD_MAX_LAUNCHES = 100_000;
+const capped = (value: number | null | undefined, max: number) => Math.min(Math.max(0, Math.floor(value ?? 0)), max);
+
 export function playtimeGameRow(userId: string, g: GameEntry) {
   return {
     user_id: userId,
     console: g.console,
     name: g.name,
-    seconds: g.seconds,
-    launches: g.launches,
+    seconds: capped(g.seconds, CLOUD_MAX_SECONDS),
+    launches: capped(g.launches, CLOUD_MAX_LAUNCHES),
     last_played: g.last_played,
     first_played: g.first_played,
     favorite: g.favorite,
@@ -265,7 +275,7 @@ export function playtimeGameRow(userId: string, g: GameEntry) {
     notes: null,
     monthly: g.monthly ?? {},
     active_days: g.active_days ?? [],
-    longest_session: g.longest_session ?? 0,
+    longest_session: capped(g.longest_session, CLOUD_MAX_SECONDS),
   };
 }
 
@@ -487,7 +497,22 @@ const GAMEPAD_ACTIONS_EN: Record<string, string> = {
 
 // Gamepad navigation zones: the v3 top bar, then the page.
 /** Dialogs drawn over the app: while one is open the pad stays inside it. */
-const DIALOG_SEL = ".account-overlay, .login-overlay, .notes-modal-overlay, .friend-profile-overlay, .ra-overlay, .chat-overlay, .onboarding-overlay";
+const DIALOG_SEL = ".account-overlay, .login-overlay, .notes-modal-overlay, .friend-profile-overlay, .ra-overlay, .chat-overlay, .onboarding-overlay, .rom-context-overlay";
+/**
+ * Left / right on a slider the pad is on: one step of about 1/36 of its
+ * range (a fine step, like the accent hue's 1 of 360, would take ages).
+ * Sets the value the way React sees it, then sends the input event.
+ */
+export function nudgeRange(el: HTMLInputElement, direction: 1 | -1) {
+  const min = Number(el.min || 0), max = Number(el.max || 100);
+  const step = el.step === "any" ? (max - min) / 100 : Number(el.step || 1);
+  const jump = Math.max(step, Math.round((max - min) / 36 / step) * step);
+  const next = Math.min(max, Math.max(min, Number(el.value) + direction * jump));
+  const decimals = (String(step).split(".")[1] ?? "").length;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, next.toFixed(decimals));
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** The dialog on top (the last one drawn), if any. */
 function topDialog(): HTMLElement | null {
   const all = document.querySelectorAll<HTMLElement>(DIALOG_SEL);
@@ -501,7 +526,7 @@ function dialogNavItems(dialog: HTMLElement): HTMLElement[] {
 const TOP_NAV_SEL = ".v3-topbar .gamepad-nav-item";
 const CONTENT_NAV_SEL = ".main-content .game-card, .main-content .rgs-console-card, .main-content .emu-card, .main-content .vimm-game-row, .main-content .gamepad-nav-item, .main-content .friend-card, .main-content .btn, .main-content .settings__field-input, .main-content .leaderboard-entry, .main-content .changelog-card, .main-content .store-source-toggle__btn, .main-content .theme-picker__item";
 /** An item inside another one (a button on a card) is reached through it (A / menu). */
-const CONTENT_ITEM_SEL = CONTENT_NAV_SEL.replace(/\.main-content /g, "");
+export const CONTENT_ITEM_SEL = CONTENT_NAV_SEL.replace(/\.main-content /g, "");
 /** Boxes of the page's items for the pad; nested items get no box, so they are skipped. */
 function contentNavBoxes(items: NodeListOf<HTMLElement>) {
   return [...items].map(el => el.parentElement?.closest(CONTENT_ITEM_SEL) ? { left: 0, top: 0, width: 0, height: 0 } : boxOf(el));
@@ -3461,7 +3486,10 @@ export default function App() {
         const items = dialogNavItems(dialog);
         const current = items.findIndex(el => el.classList.contains("gamepad-focused"));
         const dir: Direction | null = moveDown ? "down" : moveUp ? "up" : moveLeft ? "left" : moveRight ? "right" : null;
-        if (dir && items.length > 0) {
+        const onSlider = items[current] instanceof HTMLInputElement && (items[current] as HTMLInputElement).type === "range";
+        if (onSlider && (dir === "left" || dir === "right")) {
+          nudgeRange(items[current] as HTMLInputElement, dir === "right" ? 1 : -1);
+        } else if (dir && items.length > 0) {
           const next = current < 0 ? 0 : moveFocus(items.map(boxOf), current, dir);
           items.forEach(el => el.classList.remove("gamepad-focused"));
           items[next]?.classList.add("gamepad-focused");
@@ -3552,7 +3580,11 @@ export default function App() {
         return;
       }
 
-      if (moveDown || moveUp || moveRight || moveLeft) {
+      const focusedSlider = document.querySelector<HTMLElement>(".main-content .gamepad-focused");
+      if ((moveLeft || moveRight) && focusedSlider instanceof HTMLInputElement && focusedSlider.type === "range") {
+        // Left / right change the slider the pad is on; up / down leave it.
+        nudgeRange(focusedSlider, moveRight ? 1 : -1);
+      } else if (moveDown || moveUp || moveRight || moveLeft) {
         // Two zones: the top bar (sections, account, tabs) and the page. The
         // pad goes to the item on screen in that direction (grids: up/down).
         const sidebarItems = document.querySelectorAll<HTMLElement>(TOP_NAV_SEL);
@@ -3633,8 +3665,8 @@ export default function App() {
                 setGamepadContextMenu({ type: "emu", emuId, x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
               }
             }
-            // Any input → open virtual keyboard
-            else if (el.tagName === "INPUT") {
+            // A text input → open virtual keyboard (not a slider or a checkbox)
+            else if (el instanceof HTMLInputElement && el.type !== "range" && el.type !== "checkbox") {
               setGamepadKeyboard({ inputEl: el as unknown as HTMLInputElement, keyIdx: 0 });
             }
             // Vimm row → click the Download button inside
@@ -3808,11 +3840,8 @@ export default function App() {
   // Must be declared BEFORE any effect/callback that references
   // scheduleCloudSync so the closures get the up-to-date version.
   const cloudSyncTimer = useRef<number | null>(null);
-  const isSyncingCloud = useRef(false);
-
-  const syncPlaytimeToCloud = useCallback(async () => {
-    if (!user || isSyncingCloud.current) return;
-    isSyncingCloud.current = true;
+  const syncPlaytimeOnce = useCallback(async () => {
+    if (!user) return;
     try {
       // Always pull the freshest store from Rust rather than relying on React state
       const pt = await invoke<PlaytimeStore>("get_playtime");
@@ -3839,10 +3868,10 @@ export default function App() {
       console.log("[EmuWorld] sync ok — pushed", gameRows.length, "games,", emuRows.length, "emulators");
     } catch (err: any) {
       console.error("[EmuWorld] Cloud sync failed:", err?.message || err);
-    } finally {
-      isSyncingCloud.current = false;
     }
   }, [user]);
+  // One sync at a time; one asked for during a sync runs right after it.
+  const syncPlaytimeToCloud = useMemo(() => serialRun(syncPlaytimeOnce), [syncPlaytimeOnce]);
 
   // Coalesce many quick updates (ex: rapid favorite toggles) into a single network call.
   const scheduleCloudSync = useCallback(() => {
@@ -6325,7 +6354,7 @@ export default function App() {
                     {/* Breadcrumb */}
                     <div className="rgs-breadcrumb">
                       <button
-                        className={`rgs-breadcrumb__item ${!categoryFilter && !consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
+                        className={`rgs-breadcrumb__item gamepad-nav-item ${!categoryFilter && !consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
                         onClick={() => { setCategoryFilter(null); setConsoleFilter(null); }}
                       >
                         <Globe size={14} /> {t("library.allManufacturers")}
@@ -6334,7 +6363,7 @@ export default function App() {
                         <>
                           <ChevronRight size={14} className="rgs-breadcrumb__sep" />
                           <button
-                            className={`rgs-breadcrumb__item ${!consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
+                            className={`rgs-breadcrumb__item gamepad-nav-item ${!consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
                             onClick={() => setConsoleFilter(null)}
                           >
                             {categoryFilter}
@@ -6514,7 +6543,7 @@ export default function App() {
                   {/* Breadcrumb */}
                   <div className="rgs-breadcrumb">
                     <button
-                      className={`rgs-breadcrumb__item ${!selectedVimmConsole ? 'rgs-breadcrumb__item--active' : ''}`}
+                      className={`rgs-breadcrumb__item gamepad-nav-item ${!selectedVimmConsole ? 'rgs-breadcrumb__item--active' : ''}`}
                       onClick={() => {
                         setSelectedVimmConsole(null);
                         setVimmGames([]);
@@ -6681,7 +6710,7 @@ export default function App() {
                   {/* Breadcrumb */}
                   <div className="rgs-breadcrumb">
                     <button 
-                      className={`rgs-breadcrumb__item ${!selectedConstructeur ? 'rgs-breadcrumb__item--active' : ''}`}
+                      className={`rgs-breadcrumb__item gamepad-nav-item ${!selectedConstructeur ? 'rgs-breadcrumb__item--active' : ''}`}
                       onClick={() => { setSelectedConstructeur(null); setSelectedConstructeurName(null); setRgsConsoles([]); setRgsLiens([]); setSelectedRgsConsole(null); }}
                     >
                       <Globe size={14} /> {t("library.allManufacturers")}
@@ -6690,7 +6719,7 @@ export default function App() {
                       <>
                         <ChevronRight size={14} className="rgs-breadcrumb__sep" />
                         <button 
-                          className={`rgs-breadcrumb__item ${!selectedRgsConsole ? 'rgs-breadcrumb__item--active' : ''}`}
+                          className={`rgs-breadcrumb__item gamepad-nav-item ${!selectedRgsConsole ? 'rgs-breadcrumb__item--active' : ''}`}
                           onClick={() => { setSelectedRgsConsole(null); setSelectedRgsConsoleName(null); setRgsLiens([]); }}
                         >
                           {selectedConstructeurName}
@@ -6701,7 +6730,7 @@ export default function App() {
                       <>
                         <ChevronRight size={14} className="rgs-breadcrumb__sep" />
                         <button 
-                          className={`rgs-breadcrumb__item ${!selectedRgsLien ? 'rgs-breadcrumb__item--active' : ''}`}
+                          className={`rgs-breadcrumb__item gamepad-nav-item ${!selectedRgsLien ? 'rgs-breadcrumb__item--active' : ''}`}
                           onClick={() => { setRgsFolderFiles([]); setSelectedRgsLien(null); }}
                         >
                           {selectedRgsConsoleName}
@@ -7029,7 +7058,7 @@ export default function App() {
                                 <Lock size={14} />
                                 <span>{t("storeUi.passwordRequired")}</span>
                                 <button 
-                                  className="rgs-lien-card__copy-pwd"
+                                  className="rgs-lien-card__copy-pwd gamepad-nav-item"
                                   onClick={async (e) => {
                                     e.stopPropagation();
                                     try {
@@ -7082,7 +7111,7 @@ export default function App() {
                     {/* Breadcrumb */}
                     <div className="rgs-breadcrumb">
                       <button
-                        className={`rgs-breadcrumb__item ${!categoryFilter && !consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
+                        className={`rgs-breadcrumb__item gamepad-nav-item ${!categoryFilter && !consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
                         onClick={() => { setCategoryFilter(null); setConsoleFilter(null); }}
                       >
                         <Globe size={14} /> {t("library.allManufacturers")}
@@ -7091,7 +7120,7 @@ export default function App() {
                         <>
                           <ChevronRight size={14} className="rgs-breadcrumb__sep" />
                           <button
-                            className={`rgs-breadcrumb__item ${!consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
+                            className={`rgs-breadcrumb__item gamepad-nav-item ${!consoleFilter ? "rgs-breadcrumb__item--active" : ""}`}
                             onClick={() => setConsoleFilter(null)}
                           >
                             {categoryFilter}
@@ -7382,7 +7411,7 @@ export default function App() {
                         max="360"
                         value={accentHue ?? 240}
                         onChange={(e) => setAccentHue(parseInt(e.target.value))}
-                        className="theme-hue-slider"
+                        className="theme-hue-slider gamepad-nav-item"
                         style={{ background: `linear-gradient(to right, hsl(0,80%,65%), hsl(60,80%,65%), hsl(120,80%,65%), hsl(180,80%,65%), hsl(240,80%,65%), hsl(300,80%,65%), hsl(360,80%,65%))` }}
                       />
                       {accentHue !== null && (
@@ -8358,7 +8387,7 @@ export default function App() {
 
                     {/* Heatmap */}
                     <div className="stats-section">
-                      <h3 className="stats-section__title">Activité (12 semaines)</h3>
+                      <h3 className="stats-section__title">{t("stats.activity12Weeks")}</h3>
                       <div className="stats-heatmap">
                         {heatmapDays.map(d => (
                           <div
@@ -8626,7 +8655,7 @@ export default function App() {
                       </div>
                     ) : (
                       <div className="controller-select">
-                        <button className="controller-select__item controller-select__item--active">
+                        <button className="controller-select__item controller-select__item--active gamepad-nav-item">
                           <span className="controller-select__icon">🎮</span>
                           <span className="controller-select__name">{gamepadName}</span>
                           <span className="controller-select__index">{t("controllerUi.player1")}</span>
@@ -8713,7 +8742,7 @@ export default function App() {
                           step="0.01"
                           value={gamepadConfig.deadzone}
                           onChange={e => setGamepadConfig(prev => ({ ...prev, deadzone: parseFloat(e.target.value) }))}
-                          className="controller-deadzone__slider"
+                          className="controller-deadzone__slider gamepad-nav-item"
                         />
                         <span className="controller-deadzone__value">{gamepadConfig.deadzone.toFixed(2)}</span>
                       </div>
@@ -9471,8 +9500,13 @@ export default function App() {
                 {screenshotGallery.entries.map(s => (
                   <div key={s.path} className="screenshot-gallery__item">
                     <img src={s.data_url} alt="" onClick={() => setScreenshotLightbox(s.data_url)} />
-                    <button className="screenshot-gallery__delete" onClick={async () => {
-                      await invoke("delete_screenshot", { path: s.path });
+                    <button className="screenshot-gallery__delete gamepad-nav-item" onClick={async () => {
+                      try {
+                        await invoke("delete_screenshot", { path: s.path });
+                      } catch (e) {
+                        showToast(tl("screenshotsUi.deleteFailed", { error: String(e) }), "error");
+                        return;
+                      }
                       setScreenshotGallery(prev => prev ? { ...prev, entries: prev.entries.filter(x => x.path !== s.path) } : null);
                     }}><Trash2 size={12} /></button>
                   </div>
@@ -9504,8 +9538,13 @@ export default function App() {
                       {group.screenshots.map(s => (
                         <div key={s.path} className="screenshot-gallery__item">
                           <img src={s.data_url} alt="" onClick={() => setScreenshotLightbox(s.data_url)} />
-                          <button className="screenshot-gallery__delete" onClick={async () => {
-                            await invoke("delete_screenshot", { path: s.path });
+                          <button className="screenshot-gallery__delete gamepad-nav-item" onClick={async () => {
+                            try {
+                              await invoke("delete_screenshot", { path: s.path });
+                            } catch (e) {
+                              showToast(tl("screenshotsUi.deleteFailed", { error: String(e) }), "error");
+                              return;
+                            }
                             setAllScreenshots(prev => prev.map(g =>
                               g.game_name === group.game_name && g.console === group.console
                                 ? { ...g, screenshots: g.screenshots.filter(x => x.path !== s.path) }

@@ -70,4 +70,22 @@ describe("private game notes", () => {
     await syncCloudNotes("me", { "NES::Zelda": game("Zelda", "donjon 3") }, db);
     expect(writes).toEqual([]);
   });
+
+  // The database counts characters, JavaScript's slice UTF-16 units: cutting
+  // at 5000 units could leave half an emoji, which Postgres refuses.
+  it("cuts long notes at 5000 characters without breaking an emoji", async () => {
+    const { db, writes } = fakeDb([]);
+    await syncCloudNotes("me", { "NES::Zelda": game("Zelda", "a".repeat(4999) + "😀😀") }, db);
+    const saved = writes[0].replace("save Zelda=", "");
+    expect(Array.from(saved)).toHaveLength(5000);
+    expect(saved.endsWith("😀")).toBe(true);
+    expect(saved).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it("does not send again notes the cloud keeps cut", async () => {
+    const long = "é".repeat(6000);
+    const { db, writes } = fakeDb([{ console: "NES", name: "Zelda", notes: "é".repeat(5000) }]);
+    await syncCloudNotes("me", { "NES::Zelda": game("Zelda", long) }, db);
+    expect(writes).toEqual([]);
+  });
 });

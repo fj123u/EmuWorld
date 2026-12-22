@@ -221,6 +221,7 @@ const fr = {
   // Stats
   stats: {
     totalPlaytime: "Temps total",
+    activity12Weeks: "Activité (12 semaines)",
     totalLaunches: "Lancements",
     gamesPlayed: "Jeux joués",
     favoriteGames: "Favoris",
@@ -1369,6 +1370,7 @@ const fr = {
     none: "Pas encore de captures. Appuie sur",
     noneEnd: "en jeu pour capturer.",
     all: "Toutes les captures",
+    deleteFailed: "Capture non supprimée : {error}",
   },
   collectionsUi: {
     title: "Collections",

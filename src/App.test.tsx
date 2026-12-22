@@ -606,6 +606,34 @@ describe("game menu", () => {
   });
 });
 
+describe("screenshots gallery", () => {
+  it("says so when a screenshot cannot be deleted, and keeps it", async () => {
+    const shot = { path: "C:\\shots\\a.png", data_url: "data:image/png;base64,AA==" };
+    const r = await renderApp({
+      get_screenshots: () => [shot],
+      delete_screenshot: () => {
+        throw "Invalid path";
+      },
+    });
+    navTo(r.container, "Roms");
+    fireEvent.change(await screen.findByRole("combobox", { name: "Playlists intelligentes" }), { target: { value: "long" } });
+    await waitFor(() => expect(r.container.querySelector(".game-grid .game-card")).not.toBeNull());
+    fireEvent.contextMenu(r.container.querySelector(".game-grid .game-card")!);
+    const menu = (await screen.findByRole("button", { name: /Jeux similaires/ })).closest(".rom-context-menu")!;
+    fireEvent.click([...menu.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes("Captures d'écran"))!);
+    const del = await waitFor(() => {
+      const b = r.container.querySelector<HTMLElement>(".screenshot-gallery__delete");
+      expect(b).not.toBeNull();
+      return b!;
+    });
+    await act(async () => {
+      fireEvent.click(del);
+    });
+    await waitFor(() => expect(r.container.querySelector(".toasts")?.textContent).toContain("Capture non supprimée : Invalid path"));
+    expect(r.container.querySelectorAll(".screenshot-gallery__item")).toHaveLength(1);
+  });
+});
+
 describe("cover picker in the library", () => {
   it("opens from a game's menu and updates its card with the chosen cover", async () => {
     const r = await renderApp({
