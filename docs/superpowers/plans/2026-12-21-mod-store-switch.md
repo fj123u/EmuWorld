@@ -23,7 +23,7 @@
 - Jamais d'exécution d'un fichier téléchargé ; jamais d'écriture hors du dossier du mod ; jamais de modification d'un dossier sans manifeste EmuWorld ; un échec ne touche jamais au mod déjà installé.
 - Auteur + lien `source_url` visibles sur chaque fiche ; « Catalogue : Lichii Mod Store » avec lien vers `https://lichii-mod-api.pages.dev/` en pied de fenêtre.
 - Seuls `romfs/`, `exefs/`, `cheats/` comptent comme dossiers de payload pour Ryubing (correction de la spec : `romfslite/` et `romfs_ext/` sont propres à Lichii, Ryubing ne les charge pas).
-- Fichier d'activation des mods : `<base>/games/<titleid minuscules>/mods.json`, `{"Mods":[{"Name","Path","Enabled"}]}`, `Path` = chemin absolu du dossier du mod **sous la même forme que `DirectoryInfo.FullName`** (séparateurs natifs, pas de `\\?\`, pas de séparateur final : ne jamais utiliser `canonicalize` pour l'écrire). Mod absent = actif.
+- Fichier d'activation des mods : `<base>/games/<titleid minuscules>/mods.json`, `{"mods":[{"name","path","enabled"}]}` (clés en snake_case, vérifié sur un vrai fichier), `path` = chemin absolu du dossier du mod **sous la même forme que `DirectoryInfo.FullName`** (séparateurs natifs, pas de `\\?\`, pas de séparateur final : ne jamais utiliser `canonicalize` pour l'écrire). Mod absent = actif.
 - Cheats activés : `<base>/mods/contents/<titleid>/cheats/enabled.txt`, ligne `<BUILDID16 MAJUSCULES>-<<Nom> Cheat>`.
 - Règles du projet (`CLAUDE.md`) : `t("mods.…")` FR + EN, classe `gamepad-nav-item` sur chaque élément interactif, `push_log` / `log_action` à l'entrée, sur erreur et à la fin de chaque commande, handlers `tauriMock.ts` avec la forme Rust exacte, `npm run test:all` vert avant chaque commit, commit + push après chaque tâche, Windows et Linux.
 

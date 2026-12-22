@@ -65,6 +65,7 @@ fn invalid_folder(folder: &str) -> bool {
     let single = matches!((comps.next(), comps.next()), (Some(Component::Normal(c)), None) if c == std::ffi::OsStr::new(folder));
     !single
         || folder.contains(['/', '\\', ':'])
+        || folder.ends_with(['.', ' '])
         || folder.eq_ignore_ascii_case("cheats")
         || folder.to_ascii_lowercase().ends_with(".old")
 }
@@ -93,22 +94,49 @@ fn read_json_file(path: &Path) -> io::Result<Option<Value>> {
     }
 }
 
+/// Ryubing compares with an ordinal, case-sensitive `Equals`; Windows paths
+/// differ only in case for the same folder, so we match them loosely there.
+fn same_path(a: &str, b: &str) -> bool {
+    if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b }
+}
+
 fn path_string(p: &Path) -> String {
     p.to_string_lossy().to_string()
 }
 
-fn enabled_lines(path: &Path) -> Vec<String> {
-    fs::read_to_string(path)
-        .map(|t| t.trim_start_matches('\u{feff}').lines().map(|l| l.trim_end().to_string()).filter(|l| !l.is_empty()).collect())
-        .unwrap_or_default()
+/// Lignes de `enabled.txt` ; fichier absent = vide, toute autre erreur (lecture,
+/// encodage) remonte pour ne jamais réécrire le fichier à partir d'une liste vide.
+fn enabled_lines(path: &Path) -> io::Result<Vec<String>> {
+    match fs::read_to_string(path) {
+        Ok(t) => Ok(t.trim_start_matches('\u{feff}').lines().map(|l| l.trim_end().to_string()).filter(|l| !l.is_empty()).collect()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(vec![]),
+        Err(e) => Err(e),
+    }
+}
+
+/// Sous-dossier de `parent` dont le nom est `name` à la casse près (Ryubing
+/// cherche ses dossiers ainsi) ; à défaut, `name` en minuscules.
+fn existing_ci(parent: &Path, name: &str) -> PathBuf {
+    if let Ok(entries) = fs::read_dir(parent) {
+        let mut found: Vec<PathBuf> = entries
+            .flatten()
+            .filter(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+            .map(|e| e.path())
+            .collect();
+        found.sort();
+        if let Some(p) = found.into_iter().next() {
+            return p;
+        }
+    }
+    parent.join(name.to_lowercase())
 }
 
 impl Ryubing {
     pub fn contents_dir(&self, tid: &str) -> PathBuf {
-        self.base.join("mods").join("contents").join(tid.to_lowercase())
+        existing_ci(&self.base.join("mods").join("contents"), tid)
     }
     pub fn mods_json(&self, tid: &str) -> PathBuf {
-        self.base.join("games").join(tid.to_lowercase()).join("mods.json")
+        existing_ci(&self.base.join("games"), tid).join("mods.json")
     }
     pub fn enabled_txt(&self, tid: &str) -> PathBuf {
         self.contents_dir(tid).join("cheats").join("enabled.txt")
@@ -126,22 +154,22 @@ impl Ryubing {
         push_log("INFO", &format!("Mods Ryubing : {} {} ({})", if enabled { "activation" } else { "désactivation" }, name, tid));
         let result = (|| {
             let file = self.mods_json(tid);
-            let mut root = read_json_file(&file)?.unwrap_or_else(|| json!({ "Mods": [] }));
+            let mut root = read_json_file(&file)?.unwrap_or_else(|| json!({ "mods": [] }));
             let list = root
                 .as_object_mut()
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "mods.json inattendu"))?
-                .entry("Mods")
+                .entry("mods")
                 .or_insert_with(|| json!([]))
                 .as_array_mut()
                 .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "mods.json inattendu"))?;
             let path = path_string(mod_dir);
-            match list.iter_mut().find(|e| e.get("Path").and_then(Value::as_str) == Some(path.as_str())) {
+            match list.iter_mut().find(|e| e.get("path").and_then(Value::as_str).is_some_and(|p| same_path(p, &path))) {
                 Some(entry) => {
                     if let Some(obj) = entry.as_object_mut() {
-                        obj.insert("Enabled".into(), json!(enabled));
+                        obj.insert("enabled".into(), json!(enabled));
                     }
                 }
-                None => list.push(json!({ "Name": name, "Path": path, "Enabled": enabled })),
+                None => list.push(json!({ "name": name, "path": path, "enabled": enabled })),
             }
             if let Some(parent) = file.parent() {
                 fs::create_dir_all(parent)?;
@@ -149,8 +177,9 @@ impl Ryubing {
             let text = serde_json::to_string_pretty(&root).map_err(io::Error::other)?;
             crate::atomic_file::write(&file, text.as_bytes())
         })();
-        if let Err(e) = &result {
-            push_log("ERROR", &format!("Mods Ryubing : mods.json non modifié : {e}"));
+        match &result {
+            Ok(()) => push_log("INFO", &format!("Mods Ryubing : {} {}", name, if enabled { "activé" } else { "désactivé" })),
+            Err(e) => push_log("ERROR", &format!("Mods Ryubing : mods.json non modifié : {e}")),
         }
         result
     }
@@ -159,9 +188,9 @@ impl Ryubing {
         let file = self.mods_json(tid);
         let Some(mut root) = read_json_file(&file)? else { return Ok(()) };
         let path = path_string(mod_dir);
-        let Some(list) = root.get_mut("Mods").and_then(Value::as_array_mut) else { return Ok(()) };
+        let Some(list) = root.get_mut("mods").and_then(Value::as_array_mut) else { return Ok(()) };
         let before = list.len();
-        list.retain(|e| e.get("Path").and_then(Value::as_str) != Some(path.as_str()));
+        list.retain(|e| e.get("path").and_then(Value::as_str).is_none_or(|p| !same_path(p, &path)));
         if list.len() == before {
             return Ok(());
         }
@@ -178,7 +207,7 @@ impl Ryubing {
         push_log("INFO", &format!("Mods Ryubing : cheats {} ajoutés, {} retirés ({})", add.len(), remove.len(), tid));
         let result = (|| {
             let file = self.enabled_txt(tid);
-            let mut lines = enabled_lines(&file);
+            let mut lines = enabled_lines(&file)?;
             lines.retain(|l| !remove.contains(l));
             for l in add {
                 if !lines.contains(l) {
@@ -194,8 +223,9 @@ impl Ryubing {
             }
             crate::atomic_file::write(&file, text.as_bytes())
         })();
-        if let Err(e) = &result {
-            push_log("ERROR", &format!("Mods Ryubing : enabled.txt non modifié : {e}"));
+        match &result {
+            Ok(()) => push_log("INFO", &format!("Mods Ryubing : enabled.txt mis à jour ({tid})")),
+            Err(e) => push_log("ERROR", &format!("Mods Ryubing : enabled.txt non modifié : {e}")),
         }
         result
     }
@@ -213,21 +243,22 @@ impl Ryubing {
             .flatten()
             .filter(|e| e.path().is_dir())
             .filter_map(|e| e.file_name().into_string().ok())
-            .filter(|n| !n.eq_ignore_ascii_case("cheats") && !n.to_ascii_lowercase().ends_with(".old"))
+            .filter(|n| !n.eq_ignore_ascii_case("cheats"))
+            .filter(|n| !(n.to_ascii_lowercase().ends_with(".old") && manifest::read(&dir.join(n)).is_some()))
             .collect();
         names.sort();
         let mods_json = read_json_file(&self.mods_json(tid)).ok().flatten();
         let enabled_in_file = |path: &str| -> bool {
             mods_json
                 .as_ref()
-                .and_then(|v| v.get("Mods"))
+                .and_then(|v| v.get("mods"))
                 .and_then(Value::as_array)
-                .and_then(|l| l.iter().find(|e| e.get("Path").and_then(Value::as_str) == Some(path)))
-                .and_then(|e| e.get("Enabled"))
+                .and_then(|l| l.iter().find(|e| e.get("path").and_then(Value::as_str).is_some_and(|p| same_path(p, path))))
+                .and_then(|e| e.get("enabled"))
                 .and_then(Value::as_bool)
                 .unwrap_or(true)
         };
-        let lines = enabled_lines(&self.enabled_txt(tid));
+        let lines = enabled_lines(&self.enabled_txt(tid)).unwrap_or_default();
         names
             .into_iter()
             .map(|folder| {
@@ -248,26 +279,43 @@ impl Ryubing {
             .collect()
     }
 
+    /// `staged` doit être un enfant direct de `staging_dir()` (nom simple, aucun
+    /// `..`) : on ne supprime jamais rien d'autre en cas d'échec.
+    fn check_staged(&self, staged: &Path) -> Result<(), String> {
+        let name = staged.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let plain = staged.components().all(|c| !matches!(c, Component::ParentDir | Component::CurDir));
+        if !plain || staged.parent() != Some(self.staging_dir().as_path()) || name.is_empty() || invalid_folder(name) {
+            return Err("Dossier de préparation hors du dossier d'EmuWorld : refusé".into());
+        }
+        Ok(())
+    }
+
     /// Met en place un mod préparé. Un mod EmuWorld de même `mod_id` déjà
     /// présent est remplacé (l'ancien est remis si ça échoue) ; un dossier sans
     /// manifeste n'est jamais touché.
     pub fn install_from_staging(&self, tid: &str, staged: &Path, folder: &str) -> Result<PathBuf, String> {
         push_log("INFO", &format!("Mods Ryubing : installation de {} ({})", folder, tid));
+        if let Err(e) = self.check_staged(staged) {
+            push_log("ERROR", &format!("Mods Ryubing : installation de {} refusée : {}", folder, e));
+            return Err(e);
+        }
         let result = self.install_inner(tid, staged, folder);
         match &result {
             Ok(_) => push_log("INFO", &format!("Mods Ryubing : {} installé", folder)),
             Err(e) => {
                 push_log("ERROR", &format!("Mods Ryubing : installation de {} échouée : {}", folder, e));
-                // Le dossier de préparation ne sert plus ; on ne supprime que le nôtre.
-                if staged.starts_with(self.staging_dir()) && staged != self.staging_dir() {
-                    let _ = fs::remove_dir_all(staged);
-                }
+                // Le dossier de préparation ne sert plus (c'est un enfant direct, vérifié plus haut).
+                let _ = fs::remove_dir_all(staged);
             }
         }
         result
     }
 
     fn install_inner(&self, tid: &str, staged: &Path, folder: &str) -> Result<PathBuf, String> {
+        self.install_inner_with(tid, staged, folder, |a, b| fs::rename(a, b))
+    }
+
+    fn install_inner_with(&self, tid: &str, staged: &Path, folder: &str, rename: impl Fn(&Path, &Path) -> io::Result<()>) -> Result<PathBuf, String> {
         if invalid_tid(tid) {
             return Err("Title ID invalide".into());
         }
@@ -275,18 +323,15 @@ impl Ryubing {
             return Err(format!("Nom de dossier refusé : {folder}"));
         }
         let new_manifest = manifest::read(staged).ok_or("Le mod préparé n'a pas de manifeste EmuWorld")?;
+        if !new_manifest.title_id.eq_ignore_ascii_case(tid) {
+            return Err("Le mod préparé est pour un autre jeu".into());
+        }
         let contents = self.contents_dir(tid);
         let target = contents.join(folder);
         let old = contents.join(format!("{folder}.old"));
 
-        // Reste d'une installation interrompue : retiré seulement s'il est à nous.
-        if old.exists() {
-            if manifest::read(&old).is_none() {
-                return Err(format!("Un dossier {folder}.old qui n'est pas d'EmuWorld bloque la mise à jour"));
-            }
-            fs::remove_dir_all(&old).map_err(|e| format!("Ancien dossier {folder}.old non supprimé : {e}"))?;
-        }
-        let previous = if target.exists() {
+        // Toutes les vérifications avant de toucher à quoi que ce soit.
+        let target_manifest = if target.exists() {
             let pm = manifest::read(&target).ok_or_else(|| format!("Le dossier {folder} existe déjà et n'a pas été installé par EmuWorld"))?;
             if pm.mod_id != new_manifest.mod_id {
                 return Err(format!("Le dossier {folder} appartient à un autre mod"));
@@ -295,14 +340,39 @@ impl Ryubing {
         } else {
             None
         };
+        let old_manifest = if old.exists() {
+            let om = manifest::read(&old).ok_or_else(|| format!("Un dossier {folder}.old qui n'est pas d'EmuWorld bloque la mise à jour"))?;
+            if om.mod_id != new_manifest.mod_id {
+                return Err(format!("Le dossier {folder}.old appartient à un autre mod"));
+            }
+            Some(om)
+        } else {
+            None
+        };
 
         fs::create_dir_all(&contents).map_err(|e| format!("Dossier des mods non créé : {e}"))?;
+        let previous = match (target_manifest, old_manifest) {
+            (Some(pm), Some(_)) => {
+                // Reste d'une mise à jour interrompue après coup : la cible est intacte.
+                fs::remove_dir_all(&old).map_err(|e| format!("Ancien dossier {folder}.old non supprimé : {e}"))?;
+                Some(pm)
+            }
+            (Some(pm), None) => Some(pm),
+            (None, Some(om)) => {
+                // Arrêt entre les deux renommages : l'ancien mod est remis d'abord.
+                push_log("WARN", &format!("Mods Ryubing : {folder} récupéré depuis {folder}.old"));
+                rename(&old, &target).map_err(|e| format!("Ancien mod non remis en place : {e}"))?;
+                Some(om)
+            }
+            (None, None) => None,
+        };
+
         if previous.is_some() {
-            fs::rename(&target, &old).map_err(|e| format!("Ancien mod non mis de côté : {e}"))?;
+            rename(&target, &old).map_err(|e| format!("Ancien mod non mis de côté : {e}"))?;
         }
-        if let Err(e) = fs::rename(staged, &target) {
+        if let Err(e) = rename(staged, &target) {
             if previous.is_some() {
-                if let Err(back) = fs::rename(&old, &target) {
+                if let Err(back) = rename(&old, &target) {
                     push_log("ERROR", &format!("Mods Ryubing : ancien mod non remis en place ({back}), il reste dans {}", old.display()));
                 }
             }
@@ -310,18 +380,20 @@ impl Ryubing {
         }
 
         if let Some(pm) = previous {
-            // `mods.json` est indexé par chemin, inchangé : l'état Enabled reste.
+            // `mods.json` est indexé par chemin, inchangé : l'état enabled reste.
             // Les cheats cochés le restent si le nouveau mod les propose encore.
-            let lines = enabled_lines(&self.enabled_txt(tid));
-            let mut add = vec![];
-            let mut remove = vec![];
-            for c in pm.cheats.iter().filter(|c| lines.contains(&c.enabled_line)) {
-                remove.push(c.enabled_line.clone());
-                if let Some(n) = new_manifest.cheats.iter().find(|n| n.name == c.name) {
-                    add.push(n.enabled_line.clone());
+            let carried = enabled_lines(&self.enabled_txt(tid)).and_then(|lines| {
+                let mut add = vec![];
+                let mut remove = vec![];
+                for c in pm.cheats.iter().filter(|c| lines.contains(&c.enabled_line)) {
+                    remove.push(c.enabled_line.clone());
+                    if let Some(n) = new_manifest.cheats.iter().find(|n| n.name == c.name) {
+                        add.push(n.enabled_line.clone());
+                    }
                 }
-            }
-            if let Err(e) = self.set_cheat_lines(tid, &add, &remove) {
+                self.set_cheat_lines(tid, &add, &remove)
+            });
+            if let Err(e) = carried {
                 push_log("WARN", &format!("Mods Ryubing : cheats activés non reportés : {e}"));
             }
             if let Err(e) = fs::remove_dir_all(&old) {
@@ -351,13 +423,32 @@ impl Ryubing {
         }
         let target = self.contents_dir(tid).join(folder);
         let m = manifest::read(&target).ok_or_else(|| format!("{folder} n'a pas été installé par EmuWorld : rien n'est supprimé"))?;
-        fs::remove_dir_all(&target).map_err(|e| format!("Dossier non supprimé : {e}"))?;
-        self.remove_mods_json_entry(tid, &target).map_err(|e| format!("Entrée de mods.json non retirée : {e}"))?;
+        // mods.json doit être lisible avant de toucher au dossier.
+        read_json_file(&self.mods_json(tid)).map_err(|e| format!("mods.json inutilisable, rien n'est supprimé : {e}"))?;
+        enabled_lines(&self.enabled_txt(tid)).map_err(|e| format!("enabled.txt illisible, rien n'est supprimé : {e}"))?;
+
+        // Mise de côté atomique (même volume), puis suppression : un échec de
+        // suppression ne laisse jamais un mod à moitié effacé dans Ryubing.
+        let staging = self.staging_dir();
+        fs::create_dir_all(&staging).map_err(|e| format!("Dossier de préparation non créé : {e}"))?;
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+        let trash = staging.join(format!("uninstall-{}-{}", std::process::id(), nanos));
+        fs::rename(&target, &trash).map_err(|e| format!("Dossier non retiré : {e}"))?;
+
+        let mut errors: Vec<String> = vec![];
+        if let Err(e) = self.remove_mods_json_entry(tid, &target) {
+            errors.push(format!("entrée de mods.json non retirée : {e}"));
+        }
         let lines: Vec<String> = m.cheats.iter().map(|c| c.enabled_line.clone()).collect();
         if !lines.is_empty() {
-            self.set_cheat_lines(tid, &[], &lines).map_err(|e| format!("Cheats non retirés : {e}"))?;
+            if let Err(e) = self.set_cheat_lines(tid, &[], &lines) {
+                errors.push(format!("cheats non retirés : {e}"));
+            }
         }
-        Ok(())
+        if let Err(e) = fs::remove_dir_all(&trash) {
+            errors.push(format!("dossier mis de côté non supprimé ({}) : {e}", trash.display()));
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors.join(" ; ")) }
     }
 }
 
@@ -444,29 +535,32 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = r.mods_json(TID);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, r#"{"Mods":[{"Name":"Tiers","Path":"X:\\autre","Enabled":true,"Extra":1}],"Other":5}"#).unwrap();
+        // Real shape of Ryubing's file: snake_case keys.
+        std::fs::write(&file, r#"{"mods":[{"name":"Tiers","path":"X:\\autre","enabled":true,"extra":1}],"other":5}"#).unwrap();
         r.set_mod_enabled(TID, &dir, "30 FPS", false).unwrap();
         let v = json(&file);
-        let mods = v["Mods"].as_array().unwrap();
+        assert!(v.get("Mods").is_none());
+        let mods = v["mods"].as_array().unwrap();
         assert_eq!(mods.len(), 2);
-        assert_eq!(mods[0]["Path"], "X:\\autre");
-        assert_eq!(mods[0]["Extra"], 1);
-        assert_eq!(v["Other"], 5);
-        let path = mods[1]["Path"].as_str().unwrap();
+        assert_eq!(mods[0]["path"], "X:\\autre");
+        assert_eq!(mods[0]["extra"], 1);
+        assert_eq!(v["other"], 5);
+        let path = mods[1]["path"].as_str().unwrap();
         assert_eq!(path, dir.to_string_lossy());
         assert!(!path.starts_with(r"\\?\"));
         assert!(!path.ends_with('/') && !path.ends_with('\\'));
-        assert_eq!(mods[1]["Enabled"], false);
-        assert_eq!(mods[1]["Name"], "30 FPS");
+        assert_eq!(mods[1]["enabled"], false);
+        assert_eq!(mods[1]["name"], "30 FPS");
+        assert!(mods[1].get("Path").is_none());
         // Back on: same entry, not a second one.
         r.set_mod_enabled(TID, &dir, "30 FPS", true).unwrap();
         let v = json(&file);
-        assert_eq!(v["Mods"].as_array().unwrap().len(), 2);
-        assert_eq!(v["Mods"][1]["Enabled"], true);
+        assert_eq!(v["mods"].as_array().unwrap().len(), 2);
+        assert_eq!(v["mods"][1]["enabled"], true);
         // A game with no mods.json yet gets one.
         let other = r.contents_dir("0100000000000001").join("M");
         r.set_mod_enabled("0100000000000001", &other, "M", false).unwrap();
-        assert_eq!(json(&r.mods_json("0100000000000001"))["Mods"][0]["Enabled"], false);
+        assert_eq!(json(&r.mods_json("0100000000000001"))["mods"][0]["enabled"], false);
         // An unreadable mods.json is never overwritten.
         std::fs::write(&file, "{ pas du json").unwrap();
         assert!(r.set_mod_enabled(TID, &dir, "30 FPS", false).is_err());
@@ -482,17 +576,155 @@ mod tests {
         std::fs::create_dir_all(&a).unwrap();
         std::fs::create_dir_all(&b).unwrap();
         std::fs::create_dir_all(r.contents_dir(TID).join("cheats")).unwrap();
+        // A stale `.old` that EmuWorld made is hidden; a hand-made one is listed.
+        let stale = r.contents_dir(TID).join("Z.old");
+        std::fs::create_dir_all(&stale).unwrap();
+        manifest::write(&stale, &manifest("z", "v1", &[])).unwrap();
+        std::fs::create_dir_all(r.contents_dir(TID).join("Mien.old")).unwrap();
         // Written by hand, as Ryubing does (BOM included).
         let file = r.mods_json(TID);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, format!("\u{feff}{{\"Mods\":[{{\"Name\":\"A\",\"Path\":{},\"Enabled\":false}}]}}", serde_json::to_string(&a.to_string_lossy()).unwrap())).unwrap();
+        std::fs::write(&file, format!("\u{feff}{{\"mods\":[{{\"name\":\"A\",\"path\":{},\"enabled\":false}}]}}", serde_json::to_string(&a.to_string_lossy()).unwrap())).unwrap();
         let list = r.installed(TID);
-        assert_eq!(list.len(), 2, "the cheats folder is not a mod");
-        assert_eq!(list[0].folder, "A");
+        let folders: Vec<&str> = list.iter().map(|m| m.folder.as_str()).collect();
+        assert_eq!(folders, vec!["A", "B", "Mien.old"], "cheats and our own .old are not listed");
         assert!(!list[0].enabled);
-        assert_eq!(list[1].folder, "B");
         assert!(list[1].enabled, "absent from mods.json = enabled");
         assert!(list[1].manifest.is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn existing_uppercase_tid_folder_is_reused() {
+        let (root, r) = ryu("upper");
+        let upper = r.base.join("mods").join("contents").join(TID);
+        std::fs::create_dir_all(upper.join("Existing")).unwrap();
+        assert_eq!(r.contents_dir(TID), upper);
+        assert_eq!(r.contents_dir(&TID.to_lowercase()), upper);
+        let staged = stage(&r, "s", &manifest("id", "v1", &[]), "v1");
+        let target = r.install_from_staging(&TID.to_lowercase(), &staged, "Mod").unwrap();
+        assert_eq!(target, upper.join("Mod"));
+        assert!(!r.base.join("mods").join("contents").join(TID.to_lowercase()).exists() || cfg!(windows));
+        r.set_mod_enabled(TID, &target, "Mod", false).unwrap();
+        let v = json(&r.mods_json(TID));
+        assert_eq!(v["mods"][0]["path"], target.to_string_lossy().as_ref());
+        assert!(v["mods"][0]["path"].as_str().unwrap().contains(TID));
+        let list = r.installed(TID);
+        assert_eq!(list.iter().map(|m| m.folder.as_str()).collect::<Vec<_>>(), vec!["Existing", "Mod"]);
+        assert!(!list[1].enabled);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn unreadable_enabled_txt_is_never_wiped() {
+        let (root, r) = ryu("enabled_err");
+        let file = r.enabled_txt(TID);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, [0xffu8, 0xfe, 0x00, 0x41, 0xc3]).unwrap();
+        assert!(r.set_cheat_lines(TID, &["A-<B Cheat>".into()], &[]).is_err());
+        assert_eq!(std::fs::read(&file).unwrap(), vec![0xffu8, 0xfe, 0x00, 0x41, 0xc3]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn staged_must_be_a_direct_child_of_staging() {
+        let (root, r) = ryu("escape");
+        let system = r.base.join("system");
+        std::fs::create_dir_all(&system).unwrap();
+        std::fs::write(system.join("prod.keys"), "keys").unwrap();
+        manifest::write(&system, &manifest("id", "v1", &[])).unwrap();
+        std::fs::create_dir_all(r.staging_dir()).unwrap();
+        for bad in [r.staging_dir().join("..").join("system"), system.clone(), r.staging_dir().join("a").join("b"), r.staging_dir().join(".")] {
+            assert!(r.install_from_staging(TID, &bad, "Mod").is_err(), "{}", bad.display());
+        }
+        assert_eq!(std::fs::read_to_string(system.join("prod.keys")).unwrap(), "keys");
+        assert!(manifest::read(&system).is_some());
+        // A staged manifest for another game is refused.
+        let mut other = manifest("id", "v1", &[]);
+        other.title_id = "0100000000000001".into();
+        let staged = stage(&r, "s", &other, "x");
+        assert!(r.install_from_staging(TID, &staged, "Mod").is_err());
+        assert!(r.installed(TID).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn stale_old_is_recovered_or_removed_only_after_checks() {
+        let (root, r) = ryu("stale_old");
+        let folder = "Mod [abcd1234]";
+        let old = r.contents_dir(TID).join(format!("{folder}.old"));
+        let target = r.contents_dir(TID).join(folder);
+        // Crash between the two renames: only `.old` is left. The update puts it back first.
+        std::fs::create_dir_all(old.join("romfs")).unwrap();
+        std::fs::write(old.join("romfs").join("a.txt"), "v1").unwrap();
+        manifest::write(&old, &manifest("id", "v1", &[])).unwrap();
+        let staged = stage(&r, "s1", &manifest("id", "v2", &[]), "v2");
+        r.install_from_staging(TID, &staged, folder).unwrap();
+        assert_eq!(manifest::read(&target).unwrap().version, "v2");
+        assert!(!old.exists());
+        // `.old` of another mod, target missing: nothing is deleted.
+        r.uninstall(TID, folder).unwrap();
+        std::fs::create_dir_all(&old).unwrap();
+        manifest::write(&old, &manifest("autre", "v1", &[])).unwrap();
+        let staged = stage(&r, "s2", &manifest("id", "v2", &[]), "v2");
+        assert!(r.install_from_staging(TID, &staged, folder).is_err());
+        assert!(manifest::read(&old).is_some() && !target.exists());
+        // Failed check (staged not ours to install): a stale `.old` next to an intact target survives.
+        let _ = std::fs::remove_dir_all(&old);
+        let staged = stage(&r, "s3", &manifest("id", "v1", &[]), "v1");
+        r.install_from_staging(TID, &staged, folder).unwrap();
+        std::fs::create_dir_all(&old).unwrap();
+        manifest::write(&old, &manifest("id", "v0", &[])).unwrap();
+        let mut bad = manifest("id", "v2", &[]);
+        bad.title_id = "0100000000000001".into();
+        let staged = stage(&r, "s4", &bad, "v2");
+        assert!(r.install_from_staging(TID, &staged, folder).is_err());
+        assert!(old.exists(), "no check passed, nothing deleted");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rollback_puts_previous_mod_back_when_second_rename_fails() {
+        let (root, r) = ryu("rollback");
+        let folder = "Mod [abcd1234]";
+        let first = stage(&r, "s1", &manifest("id", "v1", &[]), "v1");
+        let target = r.install_from_staging(TID, &first, folder).unwrap();
+        let second = stage(&r, "s2", &manifest("id", "v2", &[]), "v2");
+        let calls = std::cell::Cell::new(0);
+        let res = r.install_inner_with(TID, &second, folder, |a, b| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 2 { Err(io::Error::other("disque plein")) } else { std::fs::rename(a, b) }
+        });
+        assert!(res.is_err());
+        assert_eq!(calls.get(), 3, "set aside, failed, rolled back");
+        assert_eq!(std::fs::read_to_string(target.join("romfs").join("a.txt")).unwrap(), "v1");
+        assert_eq!(manifest::read(&target).unwrap().version, "v1");
+        assert!(!r.contents_dir(TID).join(format!("{folder}.old")).exists());
+        // The public entry point also cleans staging.
+        let third = stage(&r, "s3", &manifest("id", "v3", &[]), "v3");
+        std::fs::write(third.join("romfs").join("a.txt"), "v3").unwrap();
+        let _ = r.install_inner_with(TID, &third, folder, |a, b| if a == third { Err(io::Error::other("x")) } else { std::fs::rename(a, b) });
+        assert_eq!(manifest::read(&target).unwrap().version, "v1");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn uninstall_is_refused_on_bad_mods_json_and_leaves_no_trash() {
+        let (root, r) = ryu("uninstall");
+        let staged = stage(&r, "s1", &manifest("id", "v1", &[]), "v1");
+        let target = r.install_from_staging(TID, &staged, "Mod").unwrap();
+        std::fs::write(r.mods_json(TID), "{ pas du json").unwrap_or_else(|_| {
+            std::fs::create_dir_all(r.mods_json(TID).parent().unwrap()).unwrap();
+            std::fs::write(r.mods_json(TID), "{ pas du json").unwrap();
+        });
+        assert!(r.uninstall(TID, "Mod").is_err());
+        assert!(target.join("romfs").join("a.txt").exists(), "folder intact");
+        assert_eq!(std::fs::read_to_string(r.mods_json(TID)).unwrap(), "{ pas du json");
+        std::fs::remove_file(r.mods_json(TID)).unwrap();
+        r.uninstall(TID, "Mod").unwrap();
+        assert!(!target.exists());
+        let trash: Vec<_> = std::fs::read_dir(r.staging_dir()).map(|d| d.flatten().count()).into_iter().collect();
+        assert_eq!(trash, vec![0], "nothing left in staging");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -561,7 +793,7 @@ mod tests {
         let lines: Vec<&str> = lines.lines().collect();
         assert!(lines.contains(&"NEW-<30 FPS Cheat>") && lines.contains(&"ZZZ-<Tiers Cheat>"));
         assert!(!lines.iter().any(|l| l.starts_with("OLD-")));
-        assert_eq!(json(&r.mods_json(TID))["Mods"].as_array().unwrap().len(), 1);
+        assert_eq!(json(&r.mods_json(TID))["mods"].as_array().unwrap().len(), 1);
 
         // Another mod with the same folder name is not an update.
         let other = stage(&r, "s3", &manifest("autre", "v1", &[]), "x");
@@ -571,7 +803,7 @@ mod tests {
         // Uninstall removes the folder, its mods.json entry and its cheat lines only.
         r.uninstall(TID, folder).unwrap();
         assert!(!target.exists());
-        assert!(json(&r.mods_json(TID))["Mods"].as_array().unwrap().is_empty());
+        assert!(json(&r.mods_json(TID))["mods"].as_array().unwrap().is_empty());
         let lines = std::fs::read_to_string(r.enabled_txt(TID)).unwrap();
         assert_eq!(lines.lines().collect::<Vec<_>>(), vec!["ZZZ-<Tiers Cheat>"]);
         let _ = std::fs::remove_dir_all(&root);
