@@ -8,6 +8,9 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: "3.4.0", date: "2026-12-22", changes: [
+    "🧩 Mods Switch : dans le menu d'un jeu Switch, une fenêtre « Mods » installe en un clic les patchs 60 FPS, résolution, cheats et mods GameBanana du catalogue Lichii dans Ryubing, avec activation, mises à jour et désinstallation",
+  ] },
   { version: "3.3.0", date: "2026-12-15", changes: [
     "🔑 Mot de passe oublié ? : un lien dans la fenêtre de connexion t'envoie un e-mail, et en l'ouvrant sur ton PC, EmuWorld te laisse choisir un nouveau mot de passe",
     "🎞️ Réglages : un seul choix active ou coupe le compteur de FPS de RetroArch, Dolphin, PCSX2, DuckStation, PPSSPP, Cemu et RPCS3",

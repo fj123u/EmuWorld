@@ -1108,3 +1108,37 @@ describe("toasts", () => {
     expect(screen.getByText(/Game B\.nes/)).toBeTruthy();
   });
 });
+
+describe("mods entry in the game menu", () => {
+  const switchRom = { name: "Zelda Switch Test", path: "D:\\Roms\\Switch\\zelda.nsp", console: "Nintendo Switch", emulator_id: "ryubing", extension: "nsp" };
+  const nesRom = { name: "Duck Hunt Test", path: "D:\\Roms\\NES\\duck.nes", console: "NES", emulator_id: "mesen", extension: "nes" };
+
+  async function cardMenu(name: string, overrides: Record<string, Handler> = {}) {
+    const r = await renderApp({ scan_roms: () => [switchRom, nesRom], ...overrides });
+    navTo(r.container, "Roms");
+    // A search of 2+ characters bypasses the console drill-down.
+    await waitFor(() => expect(r.container.querySelector(".search-bar__input")).not.toBeNull());
+    fireEvent.change(r.container.querySelector(".search-bar__input")!, { target: { value: "Test" } });
+    await waitFor(() => expect(r.container.querySelector(".game-grid .game-card")).not.toBeNull());
+    const card = Array.from(r.container.querySelectorAll<HTMLElement>(".game-grid .game-card")).find((c) => c.textContent?.includes(name))!;
+    expect(card).toBeTruthy();
+    fireEvent.contextMenu(card);
+    await screen.findByRole("button", { name: /Save states/ });
+    return r;
+  }
+
+  it("game_menu_offers_mods_for_switch_games_only", async () => {
+    const a = await cardMenu("Zelda Switch Test");
+    expect(screen.getByRole("button", { name: "Mods" })).toBeTruthy();
+    a.unmount();
+    await cardMenu("Duck Hunt Test");
+    expect(screen.queryByRole("button", { name: "Mods" })).toBeNull();
+  });
+
+  it("mods_entry_opens_the_window", async () => {
+    const r = await cardMenu("Zelda Switch Test");
+    fireEvent.click(screen.getByRole("button", { name: "Mods" }));
+    await screen.findByRole("dialog", { name: "Mods" });
+    await waitFor(() => expect(r.backend.calls.some((c) => c.cmd === "mods_overview")).toBe(true));
+  });
+});

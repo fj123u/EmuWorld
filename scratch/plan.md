@@ -28,6 +28,7 @@ Kit de départ : `scratch/ui-v3/` — `GUIDE.md` (étapes, correspondance des va
 
 ### 🎮 Gameplay
 
+- [x] **Mod store Switch** *(moyen)* — fenêtre « Mods » par jeu Switch (menu clic droit et manette) : patchs 60 FPS / résolution / cheats GitHub et mods GameBanana du catalogue Lichii installés dans Ryubing, activation, mises à jour, désinstallation (22/12, essai réel avec un jeu à faire)
 - [ ] **Cheats database** *(moyen)* — codes Action Replay / GameShark activables en un clic avant de lancer le jeu
 - [ ] **Input display / macros** *(moyen)* — inputs en overlay (streams), enregistrer et rejouer des macros
 - [ ] **Auto-config émulateurs** *(moyen)* — détecter GPU/CPU et régler chaque émulateur automatiquement

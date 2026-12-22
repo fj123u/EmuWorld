@@ -1057,6 +1057,7 @@ const fr = {
     guide: "Guide",
     reviews: "Avis communauté",
     similar: "Jeux similaires",
+    mods: "Mods",
     delete: "Supprimer",
   },
   emuMenu: {

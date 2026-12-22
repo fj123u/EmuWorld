@@ -1059,6 +1059,7 @@ const en: Translations = {
     guide: "Guide",
     reviews: "Community reviews",
     similar: "Similar games",
+    mods: "Mods",
     delete: "Delete",
   },
   emuMenu: {

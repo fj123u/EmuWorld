@@ -32,6 +32,7 @@ import { ChallengesPage, type RankingState } from "./ChallengesPage";
 import { commonProgressRows, insertVersus, loadFriendsProgress, pushProgress, ranking as challengeRanking, syncVersus, type Client as SyncClient, type FriendProgress, type VersusKind } from "./challengeSync";
 import { VersusCard, type VersusView } from "./VersusCard";
 import { SaveStatesModal } from "./SaveStatesModal";
+import { ModsModal } from "./ModsModal";
 import { CoverPicker, useCoverChanges } from "./CoverPicker";
 import { clearCoverCache, loadCover, useLazyCover } from "./coverCache";
 import { pushBoxartLog, useBoxartLogs, type BoxartLog } from "./boxartLogs";
@@ -125,6 +126,7 @@ import {
   Save,
   Timer,
   ImagePlus,
+  Boxes,
 } from "lucide-react";
 
 /* ============================
@@ -1664,6 +1666,7 @@ export default function App() {
   const [launchSplash, setLaunchSplash] = useState<{ gameName: string; console: string } | null>(null);
   const [currentPlayingGame, setCurrentPlayingGame] = useState<{ name: string; console: string } | null>(null);
   const [saveStatesRom, setSaveStatesRom] = useState<RomFile | null>(null);
+  const [modsRom, setModsRom] = useState<RomFile | null>(null);
   const [coverPickerRom, setCoverPickerRom] = useState<RomFile | null>(null);
   const [speedrunRom, setSpeedrunRom] = useState<RomFile | null>(null);
   const [screenshotGallery, setScreenshotGallery] = useState<{ gameName: string; console: string; entries: { path: string; data_url: string }[] } | null>(null);
@@ -1907,6 +1910,8 @@ export default function App() {
     try { localStorage.setItem(ACHIEVEMENT_ANIMATION_KEY, on ? "on" : "off"); } catch { /* storage unavailable */ }
   }, []);
   const closeSaveStates = useCallback(() => setSaveStatesRom(null), []);
+  const closeMods = useCallback(() => setModsRom(null), []);
+  const openModsEmulators = useCallback(() => { setModsRom(null); setPage("installed"); }, []);
   const closeCoverPicker = useCallback(() => setCoverPickerRom(null), []);
   const closeSpeedrun = useCallback(() => setSpeedrunRom(null), []);
   const dismissCelebration = useCallback(() => setCelebrations((q) => q.slice(1)), []);
@@ -2292,7 +2297,8 @@ export default function App() {
     }
   };
 
-  // ---- Data loading ----
+  // ---- Data loading ----
+
   /** The "Interface prête" log line is written once per launch. */
   const uiReadyLoggedRef = useRef(false);
   const loadData = useCallback(async () => {
@@ -9114,6 +9120,14 @@ export default function App() {
                   >
                     <BookOpen size={14} /> {t("gameMenu.guide")}
                   </button>
+                  {rom.console === "Nintendo Switch" && (
+                    <button
+                      className="gamepad-context-menu__btn"
+                      onClick={() => { setGamepadContextMenu(null); setModsRom(rom); }}
+                    >
+                      <Boxes size={14} /> {t("gameMenu.mods")}
+                    </button>
+                  )}
                   <button
                     className="gamepad-context-menu__btn"
                     onClick={() => { setGamepadContextMenu(null); handleOpenReviews(rom); }}
@@ -9376,6 +9390,11 @@ export default function App() {
             <button className="rom-context-menu__btn" onClick={() => { setSaveStatesRom(romContextMenu.rom); setRomContextMenu(null); }}>
               <Save size={14} /> {t("saveStates.menu")}
             </button>
+            {romContextMenu.rom.console === "Nintendo Switch" && (
+              <button className="rom-context-menu__btn" onClick={() => { setModsRom(romContextMenu.rom); setRomContextMenu(null); }}>
+                <Boxes size={14} /> {t("gameMenu.mods")}
+              </button>
+            )}
             <button className="rom-context-menu__btn" onClick={() => { setSpeedrunRom(romContextMenu.rom); setRomContextMenu(null); }}>
               <Timer size={14} /> {t("speedrun.menu")}
             </button>
@@ -9408,6 +9427,10 @@ export default function App() {
 
       {coverPickerRom && (
         <CoverPicker rom={coverPickerRom} t={t} onClose={closeCoverPicker} onNotify={showToast} />
+      )}
+
+      {modsRom && (
+        <ModsModal rom={modsRom} t={t} onClose={closeMods} onOpenEmulators={openModsEmulators} onNotify={showToast} />
       )}
 
       {saveStatesRom && (
