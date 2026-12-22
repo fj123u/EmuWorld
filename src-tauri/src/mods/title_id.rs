@@ -1,4 +1,5 @@
 //! Title ID d'un jeu Switch : nom du fichier, ticket d'un .nsp, ou lien choisi par le joueur.
+#![allow(dead_code)] // à retirer quand les commandes l'utilisent (Tâche 9)
 use std::collections::HashMap;
 use std::path::Path;
 use std::fs::File;
@@ -12,6 +13,21 @@ const MAX_STRING_TABLE: u32 = 64 * 1024;
 
 fn file_label(path: &str) -> String {
     Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// Ramène un id de mise à jour (+0x800) ou de DLC (+0x1000+n) au jeu de base (ids de base alignés sur 0x2000).
+/// Un id qui n'a pas 16 hexa est rendu tel quel.
+pub(crate) fn to_base(id: &str) -> String {
+    match (id.len() == 16).then(|| u64::from_str_radix(id, 16).ok()).flatten() {
+        Some(v) => format!("{:016X}", v & 0xFFFF_FFFF_FFFF_E000),
+        None => id.to_string(),
+    }
+}
+
+/// Clé d'une ROM dans le fichier des liens : `\` → `/`, minuscules sous Windows.
+pub(crate) fn link_key(path: &str) -> String {
+    let p = path.replace('\\', "/");
+    if cfg!(windows) { p.to_lowercase() } else { p }
 }
 
 /// Un Title ID de jeu Switch : 16 hexa, commence par « 01 ».
@@ -53,30 +69,26 @@ pub fn from_nsp(path: &Path) -> Option<String> {
         if !id.bytes().all(|b| b.is_ascii_hexdigit()) {
             continue;
         }
-        let mut id = id.to_uppercase();
-        if id.ends_with("800") {
-            id.replace_range(13.., "000");
-        }
-        return Some(id);
+        return Some(to_base(id));
     }
     None
 }
 
 /// Title ID d'une ROM : lien mémorisé, puis nom du fichier, puis liste connue, puis ticket du .nsp.
 pub fn for_rom(path: &str, name: &str, links: &HashMap<String, String>) -> Option<String> {
-    if let Some(id) = links.get(path).and_then(|l| accept(l)) {
+    if let Some(id) = links.get(&link_key(path)).or_else(|| links.get(path)).and_then(|l| accept(l)) {
         push_log("INFO", &format!("Mods : Title ID {} repris du lien mémorisé pour {}", id, file_label(path)));
         return Some(id);
     }
-    if let Some(id) = crate::extract_title_id(name).and_then(|i| accept(&i)) {
+    if let Some(id) = crate::extract_title_id(name).and_then(|i| accept(&to_base(&i))) {
         return Some(id);
     }
-    if let Some(id) = crate::resolve_title_id(name).and_then(|i| accept(&i)) {
+    if let Some(id) = crate::resolve_title_id(name).and_then(|i| accept(&to_base(&i))) {
         return Some(id);
     }
     let is_nsp = Path::new(path).extension().map(|e| e.eq_ignore_ascii_case("nsp")).unwrap_or(false);
     if is_nsp {
-        if let Some(id) = from_nsp(Path::new(path)).and_then(|i| accept(&i)) {
+        if let Some(id) = from_nsp(Path::new(path)).and_then(|i| accept(&to_base(&i))) {
             push_log("INFO", &format!("Mods : Title ID {} lu dans le ticket de {}", id, file_label(path)));
             return Some(id);
         }
@@ -117,7 +129,9 @@ pub(crate) fn save_link_to(file: &Path, rom_path: &str, title_id: &str) -> Resul
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => HashMap::new(),
         Err(e) => return Err(e.to_string()),
     };
-    links.insert(rom_path.to_string(), id);
+    let key = link_key(rom_path);
+    links.retain(|k, _| link_key(k) != key);
+    links.insert(key, id);
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -237,6 +251,58 @@ mod tests {
     }
 
     #[test]
+    fn to_base_maps_updates_and_dlc_to_base_game() {
+        assert_eq!(to_base("0100152000022800"), "0100152000022000");
+        assert_eq!(to_base("0100152000023001"), "0100152000022000");
+        assert_eq!(to_base("0100152000022000"), "0100152000022000");
+        assert_eq!(to_base("0100abf008968800"), "0100ABF008968000");
+    }
+
+    #[test]
+    fn update_id_in_file_name_maps_to_base() {
+        let links = HashMap::new();
+        assert_eq!(
+            for_rom("Game [0100152000022800].nsp", "Game [0100152000022800].nsp", &links).as_deref(),
+            Some("0100152000022000")
+        );
+    }
+
+    #[test]
+    fn nsp_with_dlc_first_ticket_gives_base() {
+        let d = tmp("dlc");
+        let f = d.join("dlc.nsp");
+        std::fs::write(&f, pfs0(&[("0100152000023001000000000000000a.tik", b"t")])).unwrap();
+        assert_eq!(from_nsp(&f).as_deref(), Some("0100152000022000"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn remembered_link_beats_file_name() {
+        let mut links = HashMap::new();
+        links.insert(link_key("C:\\roms\\g.xci"), "0100AAAA00000000".to_string());
+        assert_eq!(
+            for_rom("C:\\roms\\g.xci", "Game [0100152000022000].xci", &links).as_deref(),
+            Some("0100AAAA00000000")
+        );
+    }
+
+    #[test]
+    fn link_keys_ignore_path_spelling() {
+        let d = tmp("spelling");
+        let file = d.join("l.json");
+        save_link_to(&file, "C:\\Roms\\Switch\\a.xci", "0100152000022000").unwrap();
+        let links = load_links_from(&file);
+        assert_eq!(links.len(), 1);
+        assert_eq!(for_rom("C:/Roms/Switch/a.xci", "a.xci", &links).as_deref(), Some("0100152000022000"));
+        if cfg!(windows) {
+            assert_eq!(for_rom("c:\\roms\\switch\\A.XCI", "a.xci", &links).as_deref(), Some("0100152000022000"));
+        }
+        save_link_to(&file, "C:/Roms/Switch/a.xci", "0100ABF008968000").unwrap();
+        assert_eq!(load_links_from(&file).len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn links_are_remembered_per_rom_path() {
         let d = tmp("links");
         let file = d.join("mods-title-links.json");
@@ -244,8 +310,8 @@ mod tests {
         save_link_to(&file, "C:\\roms\\a.xci", "0100152000022000").unwrap();
         save_link_to(&file, "C:\\roms\\b.xci", "0100abf008968000").unwrap();
         let links = load_links_from(&file);
-        assert_eq!(links.get("C:\\roms\\a.xci").map(String::as_str), Some("0100152000022000"));
-        assert_eq!(links.get("C:\\roms\\b.xci").map(String::as_str), Some("0100ABF008968000"));
+        assert_eq!(links.get(&link_key("C:\\roms\\a.xci")).map(String::as_str), Some("0100152000022000"));
+        assert_eq!(links.get(&link_key("C:\\roms\\b.xci")).map(String::as_str), Some("0100ABF008968000"));
         assert_eq!(for_rom("C:\\roms\\a.xci", "a.xci", &links).as_deref(), Some("0100152000022000"));
         // Id invalide refusé.
         assert!(save_link_to(&file, "C:\\roms\\c.xci", "nope").is_err());
